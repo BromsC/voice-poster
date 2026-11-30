@@ -1,0 +1,34 @@
+# Instructions for Claude Code sessions in this repo
+
+## Project
+Beckmans graduation identity ("röst"/voice concept). A browser tool that turns a voice recording or sound file
+into generative poster visuals. Owner: Caspar — designer/3D artist, direct and technical; keep explanations short.
+
+## Hosting / how Caspar tests
+- GitHub Pages serves `docs/` from the `main` branch: https://bromsc.github.io/voice-poster/
+- ONLY `main` is live. Unless told otherwise, commit and push straight to `main` so Caspar can test right away.
+  If you had to work on a branch, merge it into `main` (fast-forward) and push.
+- After each push, end with the exact URL(s) to test, e.g. https://bromsc.github.io/voice-poster/v4-grain.html
+  and a one-line note on what to try. Pages takes ~1 min to update; hard-refresh if it looks stale.
+
+## Iterations
+- `docs/index.html` is the current main tool. `pitch.html` is the pitch stage.
+- For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
+  (next free number; existing: v1-swiss, v2-before-live, v3-live). Each version gets its own URL so versions can be compared side by side.
+- Add a link to every new version in the "Versions" list at the bottom of this file.
+- Small fixes go straight into the file being worked on. Only promote a version to index.html when Caspar says so.
+- Frozen snapshots (v1, v2, v3) are not edited unless asked.
+
+## Code rules
+- Everything served lives in `docs/`. No build step, no bundler, no npm. Plain HTML/JS, one self-contained file per version; CDN scripts are fine (p5.js 1.11.1 from cdnjs).
+- `pitch.html` and `index.html` share recordings via `docs/voicestore.js` (IndexedDB `beckmans-voices`). Keep its DB name and record shape backwards compatible or saved recordings disappear. New versions that need the library include `<script src="voicestore.js"></script>`.
+- Relative links only, so it works on Pages (`/voice-poster/` subpath) and on localhost.
+- Don't commit audio files.
+- To check JS syntax without a browser: extract the inline <script> and run `node --check` on it.
+
+## Versions
+- https://bromsc.github.io/voice-poster/ — current (index.html)
+- https://bromsc.github.io/voice-poster/pitch.html — pitch stage
+- https://bromsc.github.io/voice-poster/v3-live.html
+- https://bromsc.github.io/voice-poster/v2-before-live.html
+- https://bromsc.github.io/voice-poster/v1-swiss.html
