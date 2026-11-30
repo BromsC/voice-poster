@@ -14,7 +14,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 ## Iterations
 - `docs/index.html` is the current main tool. `pitch.html` is the pitch stage.
 - For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
-  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks). Each version gets its own URL so versions can be compared side by side.
+  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies). Each version gets its own URL so versions can be compared side by side.
 - Add a link to every new version in the "Versions" list at the bottom of this file.
 - Small fixes go straight into the file being worked on. Only promote a version to index.html when Caspar says so.
 - Frozen snapshots (v1, v2, v3) are not edited unless asked.
@@ -25,10 +25,13 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 - Relative links only, so it works on Pages (`/voice-poster/` subpath) and on localhost.
 - Don't commit audio files.
 - To check JS syntax without a browser: extract the inline <script> and run `node --check` on it.
+- To check how a change looks: `node tools/render-test.js job.json` renders a PNG contact sheet of posters
+  (settings × synthetic sounds) headlessly. Job format at the top of the file. Dev tool only, not served.
 
 ## Versions
 - https://bromsc.github.io/voice-poster/ — current (index.html)
 - https://bromsc.github.io/voice-poster/pitch.html — pitch stage
+- https://bromsc.github.io/voice-poster/v5-bodies.html — new organism "Bodies": soft folded volumes, no frequency bands
 - https://bromsc.github.io/voice-poster/v4-looks.html — Look presets (built-in + saved), remembers last settings
 - https://bromsc.github.io/voice-poster/v3-live.html
 - https://bromsc.github.io/voice-poster/v2-before-live.html
