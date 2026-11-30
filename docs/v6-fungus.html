@@ -1,0 +1,1586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Poster Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@100..800&family=Instrument+Serif&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js"></script>
+<script src="voicestore.js"></script>
+<style>
+  :root { --bg: #161616; --panel: #1e1e1e; --line: #333; --text: #eee; --muted: #999; --accent: #e8e6e1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 Inter, system-ui, sans-serif; }
+  #app { display: flex; height: 100vh; }
+  #panel { width: 330px; flex: none; overflow-y: auto; background: var(--panel);
+    border-right: 1px solid var(--line); padding: 16px; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  h1 { font-size: 15px; margin: 0; font-weight: 700; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  a.btn { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px; padding: 7px 10px; text-decoration: none; }
+  a.btn:hover { border-color: #777; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
+  legend { color: var(--muted); padding: 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  label { display: block; margin: 8px 0 3px; color: var(--muted); font-size: 12px; }
+  label.inline { display: flex; align-items: center; gap: 6px; color: var(--text); }
+  input[type=text], textarea, select { width: 100%; background: #111; color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  textarea { resize: vertical; min-height: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  button { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px;
+    padding: 7px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #777; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  button.rec { color: #ff6b6b; }
+  button.rec.on { background: #ff3b3b; color: #fff; }
+  button:disabled { opacity: .4; cursor: default; border-color: #444; }
+  .val { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  #stats { font: 11px/1.6 "JetBrains Mono", monospace; color: var(--muted); white-space: pre-wrap; }
+  #status { color: #ffb36b; min-height: 1.4em; margin-top: 6px; font-size: 12px; }
+  canvas { box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  @media (max-width: 800px) {
+    #app { flex-direction: column; height: auto; }
+    #panel { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+    #stage { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <div class="head">
+      <h1>Voice → Poster</h1>
+      <a class="btn" href="pitch.html">Pitch stage →</a>
+    </div>
+    <p class="sub">Beckmans graduation · spectral growth system</p>
+
+    <fieldset>
+      <legend>Look</legend>
+      <select id="lookSel"></select>
+      <div class="row">
+        <button id="btnSaveLook">Save current as look…</button>
+        <button id="btnDelLook" disabled title="Delete the selected saved look">Delete look</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Voices</legend>
+      <div class="row">
+        <button id="btnUpload">Upload audio</button>
+        <button id="btnRec" class="rec">● Record</button>
+        <button id="btnDemo">Demo</button>
+        <button id="btnDel" title="Delete the current voice from the shared library">Delete</button>
+      </div>
+      <input id="file" type="file" accept="audio/*" multiple hidden>
+      <label>Current voice</label>
+      <select id="voiceSel"></select>
+      <label class="inline"><input type="checkbox" data-p="layerAll"> Layer all voices (collective)</label>
+      <div id="status"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>This voice</legend>
+      <label>Name</label>
+      <input type="text" id="vName">
+      <label>Keyword (shown on poster)</label>
+      <input type="text" id="vKeyword" placeholder="empty = picked from transcript">
+      <label>Transcript</label>
+      <textarea id="vTranscript" placeholder="Filled automatically when recording in Chrome, or paste it here"></textarea>
+      <div class="row"><button id="btnSuggest">Suggest keyword</button></div>
+      <label>Transcription language</label>
+      <select data-p="lang">
+        <option value="sv-SE">Svenska</option>
+        <option value="en-US">English</option>
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Growth</legend>
+      <label>Organism</label>
+      <select data-p="mode">
+        <option value="growth">Branching — the voice grows like roots / coral</option>
+        <option value="bloom">Colonies — each phrase blooms like a cell</option>
+        <option value="bodies">Bodies — soft folded volumes</option>
+        <option value="fungus">Fungus / flower — grows out from a clear centre</option>
+        <option value="spectro">Spectrogram — frequency over time</option>
+      </select>
+      <label>Variation <span class="val" id="varVal">#0</span></label>
+      <div class="row">
+        <button id="varPrev">‹</button>
+        <button id="varShuffle">Shuffle</button>
+        <button id="varNext">›</button>
+      </div>
+      <div id="growthOnly">
+      <label>Growth / size <span class="val"></span></label>
+      <input type="range" data-p="growth" min="0.2" max="3" step="0.01" value="1">
+      <label>Chaos <span class="val"></span></label>
+      <input type="range" data-p="chaos" min="0" max="3" step="0.01" value="1">
+      <label>Branching (syllables) <span class="val"></span></label>
+      <input type="range" data-p="branch" min="0" max="1" step="0.01" value="0.35">
+      <label>Max branches <span class="val"></span></label>
+      <input type="range" data-p="maxBranches" min="1" max="40" step="1" value="12">
+      <label>Start points <span class="val"></span></label>
+      <input type="range" data-p="seeds" min="1" max="6" step="1" value="2">
+      <label>Scatter after pauses <span class="val"></span></label>
+      <input type="range" data-p="scatter" min="0" max="1" step="0.01" value="0.5">
+      <label>Avoid crowding <span class="val"></span></label>
+      <input type="range" data-p="avoid" min="0" max="3" step="0.01" value="1">
+      <label>Pitch steering (melody) <span class="val"></span></label>
+      <input type="range" data-p="pitchAmp" min="0" max="3" step="0.01" value="1">
+      <label>Width (loudness) <span class="val"></span></label>
+      <input type="range" data-p="weight" min="0.1" max="3" step="0.01" value="1">
+      </div>
+      <div id="fungusOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Fungus / flower</p>
+      <label>Petals (rose curve, 0 = none) <span class="val"></span></label>
+      <input type="range" data-p="fsPetals" min="0" max="12" step="1" value="3">
+      <label>Petal depth <span class="val"></span></label>
+      <input type="range" data-p="fsDepth" min="0" max="2" step="0.01" value="0.8">
+      <label>Spiral twist <span class="val"></span></label>
+      <input type="range" data-p="fsTwist" min="-3" max="3" step="0.01" value="1">
+      <label>Clear centre <span class="val"></span></label>
+      <input type="range" data-p="fsCenter" min="0" max="0.6" step="0.01" value="0.18">
+      <label>Syllable lobes <span class="val"></span></label>
+      <input type="range" data-p="fsLobes" min="0" max="3" step="0.01" value="1">
+      <label>Growth rings (pauses) <span class="val"></span></label>
+      <input type="range" data-p="fsRings" min="0" max="2" step="0.01" value="0.4">
+      <label>Rim darkness <span class="val"></span></label>
+      <input type="range" data-p="fsRim" min="0" max="2" step="0.01" value="1">
+      <label>Light (shadow side) <span class="val"></span></label>
+      <input type="range" data-p="fsLight" min="0" max="1" step="0.01" value="0.5">
+      <label>Soft edge <span class="val"></span></label>
+      <input type="range" data-p="fsSoft" min="0" max="3" step="0.01" value="1">
+      <p class="sub" style="margin:8px 0 0">Grows out from the centre with the sound · Growth = size · Chaos = ruffles + folds · Pitch = melody winds the spiral tighter · Roughness = noisy sounds scatter</p>
+      </div>
+      <div id="bodiesOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Bodies</p>
+      <label>Roundness (light centre, dark rim) <span class="val"></span></label>
+      <input type="range" data-p="bdRound" min="0" max="2" step="0.01" value="1">
+      <label>Light (shadow side) <span class="val"></span></label>
+      <input type="range" data-p="bdLight" min="0" max="1" step="0.01" value="0.7">
+      <div id="bdDriftRow">
+      <label>Drift (body travels as it grows) <span class="val"></span></label>
+      <input type="range" data-p="bdDrift" min="0" max="1.5" step="0.01" value="0.6">
+      </div>
+      <label>Layering (front bodies hide back ones) <span class="val"></span></label>
+      <input type="range" data-p="bdLayer" min="0" max="1" step="0.01" value="1">
+      <label>Contact shadow <span class="val"></span></label>
+      <input type="range" data-p="bdShadow" min="0" max="3" step="0.01" value="1">
+      <label>Soft edge <span class="val"></span></label>
+      <input type="range" data-p="bdSoft" min="0" max="3" step="0.01" value="1">
+      <p class="sub" id="bdHelp" style="margin:8px 0 0">Growth = size · Chaos = folding · Scatter = new body after pauses · Avoid = spacing · Pitch = melody turns the body · Branching = syllables twist it</p>
+      </div>
+    </fieldset>
+
+    <fieldset id="sgPanel" style="display:none">
+      <legend>Spectrogram</legend>
+      <label>Layout</label>
+      <select data-p="sgLayout">
+        <option value="linear">Linear — time runs across</option>
+        <option value="rows">Rows — wrapped like lines of text</option>
+        <option value="polar">Polar — time runs around a circle</option>
+      </select>
+      <label>Mark style</label>
+      <select data-p="sgStyle">
+        <option value="grain">Grain</option>
+        <option value="lines">Lines — streaks along time</option>
+        <option value="halftone">Halftone — one square per cell</option>
+      </select>
+      <label>Frequency scale</label>
+      <select data-p="sgScale">
+        <option value="log">Logarithmic (musical)</option>
+        <option value="mel">Mel (how we hear)</option>
+        <option value="linear">Linear (physical)</option>
+      </select>
+      <label class="inline"><input type="checkbox" data-p="sgRotate"> Rotate 90° (time runs downward)</label>
+      <label class="inline"><input type="checkbox" data-p="sgFlip"> Flip frequency axis</label>
+      <label class="inline"><input type="checkbox" data-p="sgMirror"> Mirror (symmetric)</label>
+      <label class="inline"><input type="checkbox" data-p="sgSkipSilence"> Remove pauses</label>
+      <p class="sub" style="margin:12px 0 0">Resolution</p>
+      <label>Frequency bands <span class="val"></span></label>
+      <input type="range" data-p="sgBands" min="8" max="256" step="1" value="96">
+      <label>Time columns <span class="val"></span></label>
+      <input type="range" data-p="sgCols" min="20" max="800" step="1" value="360">
+      <label>Lowest frequency (Hz) <span class="val"></span></label>
+      <input type="range" data-p="sgFmin" min="40" max="1000" step="10" value="80">
+      <label>Highest frequency (Hz) <span class="val"></span></label>
+      <input type="range" data-p="sgFmax" min="1000" max="8000" step="100" value="7000">
+      <p class="sub" style="margin:12px 0 0">Tone mapping</p>
+      <label>Dynamic range (dB) <span class="val"></span></label>
+      <input type="range" data-p="sgRange" min="20" max="100" step="1" value="60">
+      <label>Contrast (gamma) <span class="val"></span></label>
+      <input type="range" data-p="sgGamma" min="0.3" max="5" step="0.01" value="1.6">
+      <label>Threshold (cut quiet energy) <span class="val"></span></label>
+      <input type="range" data-p="sgThresh" min="0" max="0.9" step="0.01" value="0.1">
+      <label>High-frequency boost (dB/oct) <span class="val"></span></label>
+      <input type="range" data-p="sgTilt" min="0" max="10" step="0.1" value="4">
+      <label>Time smoothing <span class="val"></span></label>
+      <input type="range" data-p="sgTSmooth" min="0" max="10" step="1" value="1">
+      <label>Frequency smoothing <span class="val"></span></label>
+      <input type="range" data-p="sgFSmooth" min="0" max="6" step="1" value="0">
+      <p class="sub" style="margin:12px 0 0">Geometry</p>
+      <label>Size <span class="val"></span></label>
+      <input type="range" data-p="sgSize" min="0.2" max="1" step="0.01" value="0.75">
+      <label>Side margin <span class="val"></span></label>
+      <input type="range" data-p="sgMargin" min="0" max="0.25" step="0.005" value="0.06">
+      <label>Vertical position <span class="val"></span></label>
+      <input type="range" data-p="sgOffsetY" min="-0.5" max="0.5" step="0.01" value="0">
+      <label>Gap between bands <span class="val"></span></label>
+      <input type="range" data-p="sgGap" min="0" max="0.95" step="0.01" value="0.15">
+      <label>Rows (rows layout) <span class="val"></span></label>
+      <input type="range" data-p="sgRows" min="1" max="16" step="1" value="4">
+      <label>Row spacing (rows layout) <span class="val"></span></label>
+      <input type="range" data-p="sgRowGap" min="0" max="0.8" step="0.01" value="0.25">
+      <label>Inner radius (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgInner" min="0" max="0.9" step="0.01" value="0.25">
+      <label>Sweep angle (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgSweep" min="30" max="360" step="1" value="360">
+      <label>Start angle (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgStart" min="0" max="360" step="1" value="0">
+      <p class="sub" style="margin:12px 0 0">Distortion</p>
+      <label>Loudness scales height <span class="val"></span></label>
+      <input type="range" data-p="sgLoud" min="0" max="1" step="0.01" value="0">
+      <label>Melody wave <span class="val"></span></label>
+      <input type="range" data-p="sgWarpPitch" min="0" max="3" step="0.01" value="0">
+      <label>Organic warp <span class="val"></span></label>
+      <input type="range" data-p="sgWarpNoise" min="0" max="3" step="0.01" value="0">
+      <label>Warp scale <span class="val"></span></label>
+      <input type="range" data-p="sgWarpFreq" min="0.5" max="20" step="0.1" value="4">
+      <label>Grain scatter <span class="val"></span></label>
+      <input type="range" data-p="sgJitter" min="0" max="3" step="0.01" value="0.5">
+      <p class="sub" style="margin:10px 0 0">Tone, grain density, grain size, grey depth and roughness below also apply.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Spectral grain</legend>
+      <label>Tone</label>
+      <select data-p="tone">
+        <option value="light">Black on white</option>
+        <option value="dark">White on black</option>
+        <option value="auto">Auto — low voice = dark</option>
+      </select>
+      <label>Grain density <span class="val"></span></label>
+      <input type="range" data-p="density" min="0.1" max="3" step="0.01" value="1">
+      <label>Grain size <span class="val"></span></label>
+      <input type="range" data-p="dot" min="0.3" max="4" step="0.01" value="1">
+      <label>Grey depth <span class="val"></span></label>
+      <input type="range" data-p="depth" min="0" max="1" step="0.01" value="0.6">
+      <label>Frequency contrast <span class="val"></span></label>
+      <input type="range" data-p="contrast" min="0.5" max="4" step="0.01" value="1.6">
+      <label>Roughness (noisy sounds) <span class="val"></span></label>
+      <input type="range" data-p="rough" min="0" max="3" step="0.01" value="1">
+      <label>Dust <span class="val"></span></label>
+      <input type="range" data-p="dust" min="0" max="1" step="0.01" value="0.15">
+    </fieldset>
+
+    <fieldset>
+      <legend>Typography</legend>
+      <label>Typeface</label>
+      <select data-p="font">
+        <option>Inter</option>
+        <option>Space Grotesk</option>
+        <option>Instrument Serif</option>
+        <option>JetBrains Mono</option>
+      </select>
+      <label>Keyword scale <span class="val"></span></label>
+      <input type="range" data-p="typeScale" min="0" max="2" step="0.01" value="0.7">
+      <label>Title</label>
+      <textarea data-p="title">Beckmans
+Examen 2027</textarea>
+      <label>Info</label>
+      <textarea data-p="info">Vårutställning
+Stockholm</textarea>
+      <label class="inline"><input type="checkbox" data-p="showData" checked> Show voice data line</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Animation</legend>
+      <div class="row">
+        <button id="btnPlay2" class="primary">▶ Play</button>
+        <button id="btnRec2" class="rec">● Record</button>
+      </div>
+      <label class="inline"><input type="checkbox" data-p="autoplay" checked> Play automatically after recording</label>
+      <label class="inline"><input type="checkbox" data-p="loop"> Loop</label>
+      <label>Speed <span class="val"></span></label>
+      <input type="range" data-p="speed" min="0.25" max="2" step="0.05" value="1">
+      <label>Afterglow (new grain flares up) <span class="val"></span></label>
+      <input type="range" data-p="glow" min="0" max="2" step="0.01" value="0.6">
+      <label>Trail fade (old growth fades) <span class="val"></span></label>
+      <input type="range" data-p="trail" min="0" max="1" step="0.01" value="0">
+      <label>Pulse (breathes with loudness) <span class="val"></span></label>
+      <input type="range" data-p="pulse" min="0" max="2" step="0.01" value="0.4">
+      <label>Camera push-in <span class="val"></span></label>
+      <input type="range" data-p="zoom" min="0" max="1" step="0.01" value="0">
+      <label class="inline"><input type="checkbox" data-p="liveSpec" checked> Live frequency strip while playing</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Output</legend>
+      <div class="row">
+        <button id="btnPlay" class="primary">▶ Play</button>
+        <button id="btnPng">PNG A3 300dpi</button>
+        <button id="btnVideo">Video + audio</button>
+        <button id="btnWav">Save audio (.wav)</button>
+      </div>
+      <label>Voice data</label>
+      <div id="stats">–</div>
+    </fieldset>
+    <p class="sub">Keys: Space = play · S = shuffle</p>
+  </aside>
+  <main id="stage"></main>
+</div>
+
+<script>
+/* =====================================================================
+   VOICE → POSTER  ·  spectral growth system (v2)
+   ---------------------------------------------------------------------
+   Pipeline:
+     audio  →  16 kHz mono  →  analyse()  → features + spectrogram (48 bands)
+     features + params + seed  →  simulate organism  →  list of grain dots
+     dots  →  drawn monochrome  (screen / PNG / video)
+
+   Mapping (edit here to change the system):
+     FREQUENCY  → the material: every dot is energy in one frequency band.
+                  Across a branch: low frequencies on one edge, highs on the other.
+                  In a colony: lows at the "top" of the cell, highs at the bottom.
+     loudness   → growth speed + branch / ring width
+     pitch      → steering (melody curls the branches)
+     syllables  → branching points
+     pauses     → the organism scatters: a new colony starts somewhere empty
+     timbre     → noisy sounds scatter the grain (roughness)
+     space      → branches avoid crowded areas (simple physics)
+   ===================================================================== */
+
+// ---------------------------------------------------------------- params
+const P = {
+  layerAll: false, lang: 'sv-SE', mode: 'growth',
+  growth: 1, chaos: 1, branch: 0.35, maxBranches: 12, seeds: 2, scatter: 0.5, avoid: 1, pitchAmp: 1, weight: 1,
+  tone: 'light', density: 1, dot: 1, depth: 0.6, contrast: 1.6, rough: 1, dust: 0.15,
+  font: 'Inter', typeScale: 0.7, title: 'Beckmans\nExamen 2027', info: 'Vårutställning\nStockholm', showData: true,
+  // animation (doesn't change the final poster, only how it grows on screen / in video)
+  // spectrogram
+  sgLayout: 'linear', sgStyle: 'grain', sgScale: 'log', sgRotate: false, sgFlip: false, sgMirror: false, sgSkipSilence: false,
+  sgBands: 96, sgCols: 360, sgFmin: 80, sgFmax: 7000, sgRange: 60, sgGamma: 1.6, sgThresh: 0.1, sgTilt: 4, sgTSmooth: 1, sgFSmooth: 0,
+  sgSize: 0.75, sgMargin: 0.06, sgOffsetY: 0, sgGap: 0.15, sgRows: 4, sgRowGap: 0.25, sgInner: 0.25, sgSweep: 360, sgStart: 0,
+  sgLoud: 0, sgWarpPitch: 0, sgWarpNoise: 0, sgWarpFreq: 4, sgJitter: 0.5,
+  // bodies
+  bdRound: 1, bdLight: 0.7, bdDrift: 0.6, bdLayer: 1, bdShadow: 1, bdSoft: 1,
+  // fungus / flower
+  fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
+  autoplay: true, loop: false, speed: 1, glow: 0.6, trail: 0, pulse: 0.4, zoom: 0, liveSpec: true,
+};
+const TONES = { light: { bg: '#f0eee9', fg: '#0e0e0e' }, dark: { bg: '#0c0c0c', fg: '#efede8' } };
+const ALPHA = [0.22, 0.36, 0.5, 0.66, 0.82, 1];     // grey levels for depth
+const AR = Math.SQRT2;                               // poster aspect (A-series): height = width * √2
+
+const state = { voices: [], current: 0, variation: 0, playing: false, playStart: 0, source: null, recDest: null };
+const SR = 16000, HOP = 320, WIN = 1024, FPS = SR / HOP;   // 50 analysis frames / second
+const BANDS = 48, FMIN = 80, FMAX = 7000;
+
+// ---------------------------------------------------------------- utils
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function hash1(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, seed) { const o = (seed % 997) * 13.37; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return hash1(i + o) * (1 - u) + hash1(i + 1 + o) * u; }
+function smooth(arr, r) { const out = new Float32Array(arr.length);
+  for (let i = 0; i < arr.length; i++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j >= 0 && j < arr.length) { s += arr[j]; c++; } } out[i] = s / c; } return out; }
+function percentile(arr, p) { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.floor(clamp(p, 0, 1) * (a.length - 1))] : 0; }
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+function setStatus(t) { document.getElementById('status').textContent = t || ''; }
+let _actx; function actx() { if (!_actx) _actx = new (window.AudioContext || window.webkitAudioContext)(); return _actx; }
+// Opening the mic can switch the output device (e.g. AirPods → "call mode"), which can leave an
+// existing AudioContext silent. After each recording we throw the old context away and start fresh.
+// (AudioBuffers aren't tied to a context, so all voices keep working.)
+function resetAudio() { if (_actx) { try { _actx.close(); } catch (e) {} _actx = null; } }
+
+// ---------------------------------------------------------------- FFT (radix-2, in place)
+const HANN = new Float64Array(WIN).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1)));
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+      } } }
+}
+
+// log-spaced frequency bands (bin ranges) + spectral tilt so highs aren't invisible
+const BAND_LO = [], BAND_HI = [], BAND_TILT = [];
+for (let b = 0; b < BANDS; b++) {
+  const f0 = FMIN * (FMAX / FMIN) ** (b / BANDS), f1 = FMIN * (FMAX / FMIN) ** ((b + 1) / BANDS);
+  BAND_LO.push(Math.max(1, Math.floor(f0 * WIN / SR))); BAND_HI.push(Math.max(Math.floor(f0 * WIN / SR) + 1, Math.ceil(f1 * WIN / SR)));
+  BAND_TILT.push(4 * Math.log2(Math.sqrt(f0 * f1) / 250));
+}
+
+// ---------------------------------------------------------------- audio analysis
+async function toMono16k(buf) {
+  const len = Math.max(WIN, Math.ceil(buf.duration * SR));
+  const off = new OfflineAudioContext(1, len, SR);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+function analyse(x) {
+  const AC = 640, minLag = Math.floor(SR / 500), maxLag = Math.ceil(SR / 70);
+  const N = Math.max(1, Math.floor((x.length - WIN) / HOP) + 1);
+  const rms = new Float32Array(N), hz = new Float32Array(N), cen = new Float32Array(N), flat = new Float32Array(N);
+  const spec = new Float32Array(N * BANDS), magAll = new Float32Array(N * (WIN / 2));
+  const re = new Float64Array(WIN), im = new Float64Array(WIN), mag = new Float64Array(WIN / 2), r = new Float64Array(maxLag + 2);
+
+  for (let f = 0; f < N; f++) {
+    const o = f * HOP;
+    let s = 0;
+    for (let i = 0; i < WIN; i++) { const v = x[o + i]; s += v * v; re[i] = v * HANN[i]; im[i] = 0; }
+    rms[f] = Math.sqrt(s / WIN);
+
+    // spectrum → bands, brightness (centroid), noisiness (flatness)
+    fft(re, im);
+    let num = 0, den = 0, logS = 0, linS = 0, cnt = 0;
+    for (let k = 1; k < WIN / 2; k++) { const m = Math.hypot(re[k], im[k]); mag[k] = m; magAll[f * (WIN / 2) + k] = m; num += k * m; den += m;
+      if (k >= 2 && k <= 256) { logS += Math.log(m + 1e-9); linS += m; cnt++; } }
+    cen[f] = den > 0 ? num / den * SR / WIN : 0;
+    flat[f] = linS > 0 ? Math.exp(logS / cnt) / (linS / cnt) : 0;
+    for (let b = 0; b < BANDS; b++) {
+      let e = 0; for (let k = BAND_LO[b]; k < BAND_HI[b]; k++) e += mag[k];
+      spec[f * BANDS + b] = 20 * Math.log10(e / (BAND_HI[b] - BAND_LO[b]) + 1e-9) + BAND_TILT[b];
+    }
+
+    // pitch → normalised autocorrelation
+    let e0 = 0; for (let i = 0; i < AC; i++) e0 += x[o + i] * x[o + i];
+    if (e0 < 1e-7) continue;
+    let best = 0;
+    for (let L = minLag; L <= maxLag; L++) {
+      let c = 0, e1 = 0;
+      for (let i = 0; i < AC; i++) { const b = x[o + i + L]; c += x[o + i] * b; e1 += b * b; }
+      r[L] = c / Math.sqrt(e0 * e1 + 1e-12); if (r[L] > best) best = r[L];
+    }
+    if (best < 0.5) continue;
+    let lag = -1; // first strong peak → avoids octave errors
+    for (let L = minLag + 1; L < maxLag; L++) if (r[L] >= 0.85 * best && r[L] >= r[L - 1] && r[L] >= r[L + 1]) { lag = L; break; }
+    if (lag < 0) continue;
+    const a = r[lag - 1], b = r[lag], c = r[lag + 1], d = a - 2 * b + c;
+    hz[f] = SR / (lag + (d !== 0 ? 0.5 * (a - c) / d : 0));
+  }
+
+  // loudness 0..1 over a 40 dB window below the loud peaks
+  const db = Array.from(rms, v => 20 * Math.log10(v + 1e-6));
+  const top = percentile(db, 0.98);
+  let loud = smooth(Float32Array.from(db, v => clamp((v - (top - 40)) / 40, 0, 1)), 1);
+  let silent = Uint8Array.from(loud, v => v < 0.22 ? 1 : 0);
+
+  // trim leading / trailing silence
+  let a0 = 0, a1 = N - 1;
+  while (a0 < N - 1 && silent[a0]) a0++;
+  while (a1 > a0 && silent[a1]) a1--;
+  a0 = Math.max(0, a0 - 5); a1 = Math.min(N - 1, a1 + 5);
+  const sl = arr => arr.slice(a0, a1 + 1);
+  loud = sl(loud); silent = sl(silent);
+  const hzT = sl(hz), cenT = sl(cen), flatT = sl(flat);
+  const M = loud.length;
+
+  // spectrogram → 0..1 over a 50 dB window, lightly smoothed in time
+  const specT = spec.slice(a0 * BANDS, (a1 + 1) * BANDS);
+  const sample = []; for (let k = 0; k < specT.length; k += 7) sample.push(specT[k]);
+  const sTop = percentile(sample, 0.995);
+  const specN = new Float32Array(M * BANDS);
+  for (let i = 0; i < M; i++) for (let b = 0; b < BANDS; b++) {
+    let v = 0, c = 0; for (let k = -1; k <= 1; k++) { const j = i + k; if (j >= 0 && j < M) { v += specT[j * BANDS + b]; c++; } }
+    specN[i * BANDS + b] = clamp((v / c - (sTop - 50)) / 50, 0, 1);
+  }
+
+  // pitch → semitones around speaker's median, held through unvoiced frames
+  const voicedHz = []; for (let i = 0; i < M; i++) if (!silent[i] && hzT[i] > 60 && hzT[i] < 600) voicedHz.push(hzT[i]);
+  const med = voicedHz.length ? percentile(voicedHz, 0.5) : 150;
+  const pRaw = new Float32Array(M);
+  let last = 0;
+  for (let i = 0; i < M; i++) {
+    const st = hzT[i] > 0 ? 12 * Math.log2(hzT[i] / med) : 0;
+    if (!silent[i] && hzT[i] > 60 && hzT[i] < 600 && Math.abs(st) < 14) last = clamp(st / 9, -1, 1);
+    else last *= 0.92;
+    pRaw[i] = last;
+  }
+  const pitchN = smooth(pRaw, 2);
+  const bright = smooth(Float32Array.from(cenT, v => clamp((v - 400) / 2600, 0, 1)), 3);
+  const flatN = smooth(Float32Array.from(flatT, v => clamp(Math.sqrt(v) / 0.6, 0, 1)), 3);
+
+  // pauses ≥ 240 ms
+  const pauses = [];
+  for (let i = 0; i < M;) { if (silent[i]) { let j = i; while (j < M && silent[j]) j++; if (j - i >= 12) pauses.push({ start: i, end: j }); i = j; } else i++; }
+
+  // syllable-ish peaks in loudness → onsets + speech rate
+  const ls = smooth(loud, 3), onset = new Uint8Array(M); let syl = 0, lastPk = -99;
+  for (let i = 1; i < M - 1; i++) if (ls[i] > 0.35 && ls[i] > ls[i - 1] && ls[i] >= ls[i + 1] && i - lastPk >= 6) { syl++; lastPk = i; onset[i] = 1; }
+  const speak = M - silent.reduce((s, v) => s + v, 0);
+  let lsum = 0, bsum = 0; for (let i = 0; i < M; i++) if (!silent[i]) { lsum += loud[i]; bsum += bright[i]; }
+
+  return {
+    N: M, loud, silent, pitchN, bright, flat: flatN, pauses, onset, spec: specN,
+    mag: magAll.slice(a0 * (WIN / 2), (a1 + 1) * (WIN / 2)),             // full spectrum for the spectrogram mode
+    startSec: a0 / FPS, durSec: M / FPS,
+    stats: { dur: M / FPS, medHz: med, meanLoud: speak ? lsum / speak : 0, meanBright: speak ? bsum / speak : 0,
+      silence: 1 - speak / M, rate: speak ? syl / (speak / FPS) : 0 },
+  };
+}
+
+async function addVoice(buffer, name, transcript = '', meta = {}) {
+  setStatus('Analysing…');
+  await new Promise(r => setTimeout(r, 20));
+  const mono = await toMono16k(buffer);
+  const feat = analyse(mono);
+  state.voices.push({ name, buffer, feat, keyword: meta.keyword || '', transcript, uid: Math.random(), id: meta.id || null });
+  if (!meta.keep || state.voices.length === 1) state.current = state.voices.length - 1;
+  refreshVoiceUI(); setStatus(''); if (!meta.keep || !state.playing) redrawPoster();
+}
+
+// ---------------------------------------------------------------- shared library (voicestore.js, also used by pitch.html)
+async function persistVoice(v, source = 'poster') {
+  if (!window.VoiceStore || !v) return;
+  try { const rec = await VoiceStore.add({ name: v.name, transcript: v.transcript, keyword: v.keyword,
+    audio: VoiceStore.encodeWav(v.buffer), dur: v.buffer.duration, source }); v.id = rec.id; }
+  catch (e) { console.warn('could not save voice', e); }
+}
+async function addStored(r, keep) {
+  if (!r || state.voices.some(v => v.id === r.id)) return;
+  try { const buf = await actx().decodeAudioData(await r.audio.arrayBuffer());
+    await addVoice(buf, r.name, r.transcript || '', { id: r.id, keyword: r.keyword || '', keep }); }
+  catch (e) { console.warn('could not load stored voice', r.name, e); }
+}
+async function loadStored() {
+  if (!window.VoiceStore) return;
+  let recs = []; try { recs = await VoiceStore.list(); } catch (e) { return; }
+  for (const r of recs) await addStored(r, false);
+}
+const metaTimers = {};
+function saveMeta(v) {
+  if (!v || !v.id || !window.VoiceStore) return;
+  clearTimeout(metaTimers[v.id]);
+  metaTimers[v.id] = setTimeout(() => VoiceStore.update(v.id, { name: v.name, keyword: v.keyword, transcript: v.transcript }), 400);
+}
+function dropVoice(i) {
+  if (i < 0 || i >= state.voices.length) return;
+  if (i === state.current) stop();
+  state.voices.splice(i, 1);
+  if (state.current >= i && state.current > 0) state.current--;
+  state.current = Math.min(state.current, state.voices.length - 1);
+  refreshVoiceUI(); redrawPoster();
+}
+if (window.VoiceStore) VoiceStore.onChange(async m => {
+  const i = state.voices.findIndex(v => v.id === m.id);
+  if (m.type === 'add') addStored(await VoiceStore.get(m.id), true);
+  else if (m.type === 'remove') dropVoice(i);
+  else if (m.type === 'update' && i >= 0) { Object.assign(state.voices[i], m.patch); refreshVoiceUI(); redrawPoster(); }
+});
+
+// demo: a synthetic "voice" (glides, syllables, pauses) so the page isn't empty
+function demoBuffer() {
+  const dur = 11, n = dur * SR, buf = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: SR });
+  const d = buf.getChannelData(0), rnd = mulberry32(7);
+  let ph = 0;
+  const phrases = [[0.3, 2.6], [3.1, 5.4], [6.2, 7.4], [7.8, 10.6]];
+  for (const [t0, t1] of phrases) {
+    let t = t0;
+    while (t < t1) {
+      const sd = 0.12 + rnd() * 0.18, f0 = 140 + rnd() * 90, f1 = f0 * (0.8 + rnd() * 0.45), amp = 0.25 + rnd() * 0.6, noisy = rnd() < 0.3;
+      const s0 = Math.floor(t * SR), s1 = Math.min(n, Math.floor((t + sd) * SR));
+      for (let s = s0; s < s1; s++) {
+        const u = (s - s0) / (s1 - s0), env = Math.sin(Math.PI * u) ** 0.7 * amp, f = f0 + (f1 - f0) * u;
+        ph += 2 * Math.PI * f / SR;
+        let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(ph * h) / h ** 1.3;
+        if (noisy && u < 0.3) v = v * 0.3 + (rnd() * 2 - 1) * 1.2;
+        d[s] += v * env * 0.25;
+      }
+      t += sd + rnd() * 0.04;
+    }
+  }
+  return buf;
+}
+
+// ================================================================ SIMULATION
+// Coordinates are normalised: x ∈ [0,1] (poster width), y ∈ [0,√2].
+// Output: 6 grey-level buckets of dots, each dot = [x, y, size, t] with t ∈ [0,1] = time in the clip.
+
+function makeDots() { return ALPHA.map(() => []); }
+function pushDot(dots, x, y, s, t, e) {
+  const a = 1 - P.depth * (1 - e);                           // energy → grey level
+  dots[clamp(Math.floor((a - 0.2) / 0.8 * ALPHA.length), 0, ALPHA.length - 1)].push(x, y, s, t);
+}
+const energy = (F, i, b) => F.spec[i * BANDS + b] ** P.contrast;
+
+// occupancy grid → lets the organism "feel" where it has already grown
+function makeOcc(G = 56) {
+  const GH = Math.round(G * AR), g = new Float32Array(G * GH);
+  return {
+    at(x, y) { const gx = Math.floor(x * G), gy = Math.floor(y / AR * GH); return (gx < 0 || gy < 0 || gx >= G || gy >= GH) ? 3 : g[gy * G + gx]; },
+    add(x, y, v) { const gx = Math.floor(x * G), gy = Math.floor(y / AR * GH); if (gx >= 0 && gy >= 0 && gx < G && gy < GH) g[gy * G + gx] += v; },
+    emptiest(rng, tries = 40) { let best = null, bv = 1e9;
+      for (let k = 0; k < tries; k++) { const x = 0.12 + rng() * 0.76, y = 0.15 + rng() * (AR - 0.3);
+        let v = 0; for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) v += this.at(x + dx / G, y + dy / G);
+        if (v < bv) { bv = v; best = [x, y]; } } return best; },
+  };
+}
+
+// --- Organism 1: BRANCHING — walkers that grow, steer, split and avoid each other
+function simGrowth(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, occ = makeOcc(), M = 0.06;
+  const stepBase = P.growth * 2.6 / N;
+  let nextId = 0;
+  const spawn = (pos, a, w) => ({ x: pos[0], y: pos[1], a, w, dir: rng() < 0.5 ? -1 : 1, id: nextId++ });
+  let walkers = [];
+  for (let s = 0; s < P.seeds; s++) walkers.push(spawn(occ.emptiest(rng), rng() * Math.PI * 2, 1));
+
+  // phase 1: grow → list of stamps (position, heading, width) along each branch
+  const stamps = []; let silentRun = 0;
+  for (let i = 1; i < N; i++) {
+    if (F.silent[i]) { silentRun++; continue; }
+    if (silentRun >= 12 && rng() < P.scatter) {               // pause → prune and start a new colony
+      walkers.sort((a, b) => b.w - a.w); walkers = walkers.slice(0, Math.max(1, Math.ceil(walkers.length / 2)));
+      walkers.push(spawn(occ.emptiest(rng), rng() * Math.PI * 2, 0.9 + rng() * 0.3));
+    }
+    silentRun = 0;
+    if (F.onset[i] && rng() < P.branch) {                     // syllable → branch
+      const p = walkers[Math.floor(rng() * walkers.length)];
+      const c = spawn([p.x, p.y], p.a + (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 0.9), p.w * (0.7 + rng() * 0.15));
+      walkers.push(c);
+      if (walkers.length > P.maxBranches) { walkers.sort((a, b) => b.w - a.w); walkers.length = P.maxBranches; }
+    }
+    const loud = F.loud[i], dp = F.pitchN[i] - F.pitchN[i - 1];
+    for (const w of walkers) {
+      let turn = dp * P.pitchAmp * 3 * w.dir + (vnoise(i * 0.035 + w.id * 7.3, seed) - 0.5) * P.chaos * 0.45;
+      const look = 0.035;
+      const l = occ.at(w.x + Math.cos(w.a - 0.6) * look, w.y + Math.sin(w.a - 0.6) * look);
+      const r = occ.at(w.x + Math.cos(w.a + 0.6) * look, w.y + Math.sin(w.a + 0.6) * look);
+      turn += clamp((l - r) * 0.06 * P.avoid, -0.3, 0.3);
+      if (w.x < M || w.x > 1 - M || w.y < M || w.y > AR - M)  // soft walls
+        turn += angDiff(Math.atan2(AR / 2 - w.y, 0.5 - w.x), w.a) * 0.12;
+      w.a += turn;
+      const step = stepBase * (0.25 + loud * 1.5) * (0.5 + 0.5 * w.w);
+      w.x = clamp(w.x + Math.cos(w.a) * step, 0.01, 0.99); w.y = clamp(w.y + Math.sin(w.a) * step, 0.01, AR - 0.01);
+      const hw = (0.003 + loud * 0.03 * P.weight) * w.w;
+      stamps.push([i, w.x, w.y, w.a, hw, step]);
+      occ.add(w.x, w.y, hw * 30);
+    }
+  }
+
+  // phase 2: fill each stamp with grain — the spectrum laid across the branch
+  let total = 0;
+  for (const s of stamps) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, s[0], b); total += e * s[4] * s[5]; }
+  const K = total > 0 ? budget / total : 0;
+  for (const [i, x, y, a, hw, step] of stamps) {
+    const tx = Math.cos(a), ty = Math.sin(a), t = i / N, j = F.flat[i] * P.rough;
+    for (let b = 0; b < BANDS; b++) {
+      const e = energy(F, i, b), c = K * e * hw * step; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const across = ((b + rng()) / BANDS * 2 - 1) * hw + (rng() - 0.5) * j * hw * 1.2;
+        const along = -rng() * step + (rng() - 0.5) * j * hw * 0.5;
+        pushDot(dots, x + tx * along - ty * across, y + ty * along + tx * across, 0.0011 * P.dot * (0.5 + rng()), t, e);
+      }
+    }
+  }
+}
+
+// --- Organism 2: COLONIES — each phrase is a cell that blooms outward; the ring is the spectrum
+function simBloom(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, occ = makeOcc();
+  // phrases = voiced runs, merging short gaps
+  const phrases = []; let s0 = -1, gap = 0;
+  for (let i = 0; i <= N; i++) {
+    const sil = i === N || F.silent[i];
+    if (!sil) { if (s0 < 0) s0 = i; gap = 0; }
+    else if (s0 >= 0 && (++gap > 8 || i === N)) { const e = i - gap + 1; if (e - s0 >= 4) phrases.push([s0, e]); s0 = -1; gap = 0; }
+  }
+  const nuclei = phrases.map(([a, b]) => {
+    const R = clamp(Math.sqrt((b - a) / N) * 0.42 * P.growth, 0.03, 0.6);
+    const pos = occ.emptiest(rng, 60); occ.add(pos[0], pos[1], 20);
+    const edge = Math.min(pos[0], 1 - pos[0], pos[1], AR - pos[1]);
+    return { a, b, R: Math.min(R, edge + 0.02), x: pos[0], y: pos[1], rot: rng() * Math.PI * 2, dx: rng() - 0.5, dy: rng() - 0.5 };
+  });
+
+  const stamps = [];
+  nuclei.forEach((n, k) => {
+    const len = n.b - n.a, dr = n.R / len;
+    for (let i = n.a; i < n.b; i++) {
+      if (F.silent[i]) continue;
+      const u = (i - n.a) / len;
+      const r = n.R * (0.06 + 0.94 * u ** 0.65) * (0.75 + 0.5 * F.loud[i]);
+      // the centre drifts with the melody — cells lean as the voice rises/falls
+      const cx = n.x + n.dx * F.pitchN[i] * 0.05 * P.pitchAmp * P.chaos, cy = n.y + n.dy * F.pitchN[i] * 0.05 * P.pitchAmp * P.chaos;
+      stamps.push([i, cx, cy, r, dr * (0.4 + F.loud[i] * P.weight), k, u]);
+    }
+  });
+  let total = 0;
+  for (const s of stamps) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, s[0], b); total += e * s[3] * s[4]; }
+  const K = total > 0 ? budget / total : 0;
+  for (const [i, cx, cy, r, dr, k, u] of stamps) {
+    const rot = nuclei[k].rot, t = i / N, j = F.flat[i] * P.rough;
+    for (let b = 0; b < BANDS; b++) {
+      const e = energy(F, i, b), c = K * e * r * dr; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const phi = (rng() < 0.5 ? -1 : 1) * (b + rng()) / BANDS * Math.PI;      // lows at top, highs at bottom (mirrored)
+        const warp = 1 + (vnoise(Math.abs(phi) * 1.6 + u * P.chaos * 2.5 + k * 9.1, seed) - 0.5) * P.chaos * 0.55
+                       + Math.sin(phi * 3 + k) * F.pitchN[i] * 0.08 * P.pitchAmp;
+        const rr = r * warp + rng() * dr * 2 + (rng() - 0.5) * j * dr * 10;
+        const th = rot + phi;
+        pushDot(dots, cx + Math.cos(th) * rr, cy + Math.sin(th) * rr, 0.0011 * P.dot * (0.5 + rng()), t, e);
+      }
+    }
+  }
+}
+
+// --- shared by BODIES and FUNGUS ---------------------------------------------------------------------
+// Per-frame energy (all bands summed → no band structure) and smoothed voice features on an energy clock.
+function bodyFeatures(F, rng) {
+  const N = F.N;
+  const E = new Float32Array(N);
+  for (let i = 0; i < N; i++) if (!F.silent[i]) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, i, b); E[i] = e; }
+  // shape inputs run on an energy clock (the same clock the body grows on), so the outline never changes
+  // while growth stalls — quiet frames or pauses would otherwise leave seams and ribs
+  let eSum = 0, eN = 0; for (let i = 0; i < N; i++) if (E[i] > 0) { eSum += E[i]; eN++; }
+  const eMean = eN ? eSum / eN : 1;
+  const clk = new Float32Array(N + 1), pE = new Float32Array(N + 1), bE = new Float32Array(N + 1), fE = new Float32Array(N + 1), ons = [];
+  for (let i = 0, p = 0, br = F.bright[0] || 0, fl = F.flat[0] || 0; i < N; i++) {
+    const step = E[i] / eMean, a = Math.min(1, 0.06 * step);
+    if (E[i] > 0) { p += (F.pitchN[i] - p) * a; br += (F.bright[i] - br) * a; fl += (F.flat[i] - fl) * a;
+      if (F.onset[i]) ons.push({ c: clk[i], a: rng() < 0.5 ? -1 : 1 }); }
+    clk[i + 1] = clk[i] + step; pE[i + 1] = p; bE[i + 1] = br; fE[i + 1] = fl;
+  }
+  // each syllable gives the outline a small, smooth twist (over ~25 voiced frames) → more syllables, more folding
+  const tw = new Float32Array(N + 1);
+  for (let i = 0; i <= N; i++) { let s = 0;
+    for (const o of ons) { const d = (clk[i] - o.c) / 25; if (d <= 0) break; s += o.a * (d >= 1 ? 1 : d * d * (3 - 2 * d)); }
+    tw[i] = s * P.branch * 0.8; }
+  return { E, clk, pE, bE, fE, tw };
+}
+// Grain for a list of soft bodies. `order` lists body indices front → back: a body can be hidden behind the
+// ones before it, and gets a contact shadow from them. Each body: { a, b (frames), R, x, y (start centre),
+// dir (drift direction), drift (drift length in R), harm (outline harmonics), tot (its energy) }.
+// Its outline swells with the voice's energy (silence = it holds still), drifts, and slowly changes shape;
+// where the outline doubles back over itself it folds (dark creases). Grain density follows a lit sphere:
+// light in the middle, dense toward the rim, densest on the shadow side.
+function renderBodies(F, rng, bodies, feat, order, budget, dots) {
+  const N = F.N, TAU = Math.PI * 2, { E, pE, bE, fE, tw } = feat;
+  const MG = 360, MGH = Math.round(MG * AR), front = new Uint8Array(MG * MGH);   // mask of the bodies in front
+  let near = null;                                                     // blurred `front` → contact shadow
+  const cellOf = (x, y) => { const gx = Math.floor(x * MG), gy = Math.floor(y / AR * MGH); return gx < 0 || gy < 0 || gx >= MG || gy >= MGH ? -1 : gy * MG + gx; };
+  // two-pass box blur (≈ gaussian) of `src` over the rectangle [X0..X1]×[Y0..Y1], zero outside the sheet
+  const blurRect = (src, X0, X1, Y0, Y1, r) => {
+    const m = 2 * r, x0 = X0 - m, y0 = Y0 - m, w = X1 - X0 + 1 + 2 * m, h = Y1 - Y0 + 1 + 2 * m;
+    let a = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { const gy = y0 + y; if (gy < 0 || gy >= MGH) continue;
+      for (let x = 0; x < w; x++) { const gx = x0 + x; if (gx >= 0 && gx < MG) a[y * w + x] = src[gy * MG + gx]; } }
+    for (let pass = 0; pass < 2; pass++) {
+      const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) { let s = 0; const o = y * w;
+        for (let x = -r; x < w + r; x++) { if (x + r < w) s += a[o + x + r]; if (x - r - 1 >= 0) s -= a[o + x - r - 1]; if (x >= 0 && x < w) tmp[o + x] = s / (2 * r + 1); } }
+      for (let x = 0; x < w; x++) { let s = 0;
+        for (let y = -r; y < h + r; y++) { if (y + r < h) s += tmp[(y + r) * w + x]; if (y - r - 1 >= 0) s -= tmp[(y - r - 1) * w + x]; if (y >= 0 && y < h) out[y * w + x] = s / (2 * r + 1); } }
+      a = out;
+    }
+    const res = new Float32Array((X1 - X0 + 1) * (Y1 - Y0 + 1));
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) res[(y - Y0) * (X1 - X0 + 1) + (x - X0)] = a[(y - y0) * w + (x - x0)];
+    return res;
+  };
+  // grain per area stays constant (Growth changes size, not tone): the budget fills a body of radius 0.36
+  const area = B => Math.PI * B.R * B.R * (1 + 0.6 * P.chaos * 0.3) + 2 * B.R * B.R * B.drift;
+  let want = 0; for (const B of bodies) want += area(B);
+  const D0 = budget / (Math.PI * 0.36 * 0.36), D = D0 * Math.min(1, 2 * budget / (want * D0));     // capped at 2× budget
+  const C = 0.22 * P.chaos, shadowAng = Math.PI / 4, L = P.bdLight;   // light from the upper left
+  const rhoAt = u => Math.sqrt(Math.max(0, u * (1 + P.bdRound * (1 - u))));             // sphere-like profile; >1 overshoots → rim fold
+  const shapeAt = (B, th, u, amp3, pit, twi) => { let sh = 1;
+    for (const h of B.harm) sh += C * h.amp * (h.h === 3 ? amp3 : 1) * Math.cos(h.h * th + h.ph + h.w * u * P.chaos + (pit + twi * h.t) / h.h);
+    return Math.max(0.15, sh); };
+  const cum = new Float32Array(N + 1), cxs = new Float32Array(N + 1), cys = new Float32Array(N + 1);
+  const cumE = new Float32Array(BANDS), NA = 128, rA = new Float32Array(NA + 1);
+  const shA = new Float32Array(NA + 1), shB = new Float32Array(NA + 1), cdf = new Float32Array(NA);
+  const cS = Math.cos(shadowAng), sS = Math.sin(shadowAng);
+  const COS = Float32Array.from({ length: NA + 1 }, (_, q) => Math.cos(q / NA * TAU)), SIN = Float32Array.from({ length: NA + 1 }, (_, q) => Math.sin(q / NA * TAU));
+  const XMAX = 24, xs = new Float32Array(MGH * XMAX), xcnt = new Uint8Array(MGH), px_ = new Float32Array(NA + 1), py_ = new Float32Array(NA + 1);
+  const fm = new Float32Array(MG * MGH);                               // `front` as floats, for the blur
+  order.forEach((k, oi) => {
+    const B = bodies[k], R = B.R;
+    // energy-time u (0..1) and the drifting centre, frame by frame
+    cum[B.a] = 0; cxs[B.a] = B.x; cys[B.a] = B.y;
+    for (let i = B.a; i < B.b; i++) {
+      const du = E[i] / B.tot, ang = B.dir + pE[i] * P.pitchAmp * 0.8;
+      cum[i + 1] = cum[i] + du;
+      cxs[i + 1] = cxs[i] + Math.cos(ang) * R * B.drift * du; cys[i + 1] = cys[i] + Math.sin(ang) * R * B.drift * du;
+    }
+    const K = D * area(B) / B.tot;
+    for (let i = B.a; i < B.b; i++) {
+      if (E[i] <= 0) continue;
+      const c = K * E[i]; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      if (!n) continue;
+      let es = 0; for (let b = 0; b < BANDS; b++) { es += energy(F, i, b); cumE[b] = es; }
+      const t = i / N, j = (fE[i] + fE[i + 1]) / 2 * P.rough, eAvg = es / BANDS;
+      // outline at the start (A) and end (B) of this frame; angles are drawn ∝ outline length × shading
+      const pit0 = pE[i] * P.pitchAmp * 1.2, pit1 = pE[i + 1] * P.pitchAmp * 1.2, rhoM = rhoAt((cum[i] + cum[i + 1]) / 2);
+      for (let q = 0; q <= NA; q++) { const th = q / NA * TAU;
+        shA[q] = shapeAt(B, th, cum[i], 0.5 + bE[i], pit0, tw[i]); shB[q] = shapeAt(B, th, cum[i + 1], 0.5 + bE[i + 1], pit1, tw[i + 1]); }
+      let acc = 0;
+      for (let q = 0; q < NA; q++) { const th = (q + 0.5) / NA * TAU;
+        acc += (shA[q] + shA[q + 1] + shB[q] + shB[q + 1]) * Math.max(0, 1 + L * rhoM * Math.cos(th - shadowAng)) ** (1 + L); cdf[q] = acc; }
+      while (n-- > 0) {
+        const f = rng(), u = cum[i] + f * (cum[i + 1] - cum[i]);        // everything interpolated within the frame → no rings
+        const cx = cxs[i] + f * (cxs[i + 1] - cxs[i]), cy = cys[i] + f * (cys[i + 1] - cys[i]);
+        const rho = rhoAt(u);
+        let lo = 0, hi = NA - 1; const pk = rng() * acc;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < pk) lo = m + 1; else hi = m; }
+        const c0 = lo ? cdf[lo - 1] : 0, fa = (pk - c0) / (cdf[lo] - c0 || 1);   // position inside the bin is itself uniform
+        const th = (lo + fa) / NA * TAU, ct = Math.cos(th), st = Math.sin(th);
+        const sh = (shA[lo] + fa * (shA[lo + 1] - shA[lo])) * (1 - f) + (shB[lo] + fa * (shB[lo + 1] - shB[lo])) * f;
+        // band only sets the grey level and a hair of depth across the outline (lows inside, highs outside)
+        const pick = rng() * es; let b = 0, bh = BANDS - 1;
+        while (b < bh) { const m = (b + bh) >> 1; if (cumE[m] < pick) b = m + 1; else bh = m; }
+        const e0 = b ? cumE[b - 1] : 0, e = cumE[b] - e0, fb = (pick - e0) / (e || 1);
+        const lit = Math.max(0, -(ct * cS + st * sS));                     // the lit side fades out softly, the shadow side stays crisp
+        const fuzz = (rng() + rng() - 1) * R * (0.024 * P.bdSoft * (0.4 + rho) * (1 + 2 * L * lit) + 0.03 * j);
+        const rr = R * rho * sh + ((b + fb) / BANDS - 0.5) * 0.02 * P.weight * R + fuzz;
+        const px = cx + ct * rr, py = cy + st * rr;
+        // grey follows the light (shadow side darker); band energy only adds texture within the frame, so syllables don't leave rings
+        const g = clamp(0.3 + 0.55 * (0.5 + 0.5 * L * rho * (ct * cS + st * sS)) + 0.3 * (e - eAvg), 0, 1);
+        const cell = cellOf(px, py);
+        if (cell >= 0 && front[cell] && (P.bdLayer >= 1 || rng() < P.bdLayer)) continue;   // hidden behind a body in front
+        pushDot(dots, px, py, 0.0011 * P.dot * (0.5 + rng()), t, g);
+        if (near && cell >= 0 && near[cell] > 0.01 && P.bdShadow > 0) { // contact shadow: extra grain close to a body in front
+          const x = near[cell] * P.bdShadow * 3; let m = Math.floor(x) + (rng() < x % 1 ? 1 : 0);
+          while (m-- > 0) pushDot(dots, px + (rng() - 0.5) * 0.004, py + (rng() - 0.5) * 0.004, 0.0011 * P.dot * (0.5 + rng()), t, Math.max(g, 0.75));
+        }
+      }
+    }
+    // this body's silhouette (union of its filled outlines over time) joins the mask for the bodies behind it
+    if (oi < order.length - 1) {
+      let bx0 = MG, bx1 = -1, by0 = MGH, by1 = -1;                     // bounding box of this body in the mask
+      for (let i = B.a; i < B.b; i++) {
+        if (E[i] <= 0 || (i - B.a) % 3 && i < B.b - 1) continue;
+        const u = cum[i + 1], rho = rhoAt(u), cx = cxs[i + 1], cy = cys[i + 1];
+        const amp3 = 0.5 + bE[i + 1], pit = pE[i + 1] * P.pitchAmp * 1.2, twi = tw[i + 1];
+        // outline polygon in grid units → scanline fill (crossings bucketed per row)
+        xcnt.fill(0); let ylo = MGH, yhi = -1;
+        for (let q = 0; q <= NA; q++) { const r = R * rho * shapeAt(B, q / NA * TAU, u, amp3, pit, twi);
+          px_[q] = (cx + COS[q] * r) * MG; py_[q] = (cy + SIN[q] * r) / AR * MGH; }
+        for (let q = 0; q < NA; q++) {
+          const x0 = px_[q], y0 = py_[q], x1 = px_[q + 1], y1 = py_[q + 1]; if (y0 === y1) continue;
+          const ya = Math.max(0, Math.ceil(Math.min(y0, y1) - 0.5)), yb = Math.min(MGH - 1, Math.ceil(Math.max(y0, y1) - 0.5) - 1);
+          for (let gy = ya; gy <= yb; gy++) { const yc = gy + 0.5, nk = xcnt[gy];
+            if (nk < XMAX) { xs[gy * XMAX + nk] = x0 + (yc - y0) * (x1 - x0) / (y1 - y0); xcnt[gy] = nk + 1; } }
+          if (ya < ylo) ylo = ya; if (yb > yhi) yhi = yb;
+        }
+        for (let gy = ylo; gy <= yhi; gy++) {
+          const nk = xcnt[gy]; if (nk < 2) continue;
+          const row = xs.subarray(gy * XMAX, gy * XMAX + nk).sort();
+          for (let m = 0; m + 1 < nk; m += 2) {
+            const xa = Math.max(0, Math.ceil(row[m] - 0.5)), xb = Math.min(MG - 1, Math.ceil(row[m + 1] - 0.5) - 1);
+            if (xb >= xa) { front.fill(1, gy * MG + xa, gy * MG + xb + 1); fm.fill(1, gy * MG + xa, gy * MG + xb + 1);
+              if (xa < bx0) bx0 = xa; if (xb > bx1) bx1 = xb; if (gy < by0) by0 = gy; if (gy > by1) by1 = gy; }
+          }
+        }
+      }
+      // contact shadow = blurred mask, updated only around this body
+      if (bx1 >= 0) {
+        if (!near) near = new Float32Array(MG * MGH);
+        const pad = 6, X0 = Math.max(0, bx0 - pad), X1 = Math.min(MG - 1, bx1 + pad), Y0 = Math.max(0, by0 - pad), Y1 = Math.min(MGH - 1, by1 + pad);
+        const bl = blurRect(fm, X0, X1, Y0, Y1, 3);
+        for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const q = y * MG + x;
+          near[q] = front[q] ? 0 : Math.min(1, bl[(y - Y0) * (X1 - X0 + 1) + (x - X0)] * 2); }
+      }
+    }
+  });
+}
+const bodyHarmonics = rng => [2, 3, 4].map(h => ({ h, amp: (0.6 + rng() * 0.8) / h, ph: rng() * Math.PI * 2, w: (rng() - 0.5) * 2 * Math.PI, t: rng() * 2 - 1 }));
+
+// --- Organism 3: BODIES — soft rounded volumes, no frequency bands.
+// Each phrase inflates a body; later bodies sit in front of earlier ones and cast a soft contact shadow on them.
+function simBodies(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2;
+  // 1. bodies = voiced runs; pauses shorter than gapMax are bridged (scatter ↑ → more bodies)
+  const gapMax = Math.round(6 + (1 - P.scatter) ** 2 * 100), runs = [];
+  for (let i = 0, s0 = -1, gap = 0; i <= N; i++) {
+    const sil = i === N || F.silent[i];
+    if (!sil) { if (s0 < 0) s0 = i; gap = 0; }
+    else if (s0 >= 0 && (++gap > gapMax || i === N)) {
+      const e = i - gap + 1;
+      if (e - s0 >= 6 || !runs.length) runs.push([s0, e]); else runs[runs.length - 1][1] = e;   // tiny runs join the previous body
+      s0 = -1; gap = 0;
+    }
+  }
+  const feat = bodyFeatures(F, rng), E = feat.E;
+  const tot = runs.map(([a, b]) => { let s = 0; for (let i = a; i < b; i++) s += E[i]; return s; });
+  const all = tot.reduce((x, y) => x + y, 0); if (!(all > 0)) return;
+
+  // 2. place bodies: each one overlaps the previous; Avoid crowding pushes them apart
+  const bodies = [];
+  runs.forEach(([a, b], k) => {
+    const R = clamp(0.42 * P.growth * (tot[k] / all) ** 0.4, 0.04, 0.9), prev = bodies[bodies.length - 1];
+    let x = 0.3 + rng() * 0.4, y = AR * (0.3 + rng() * 0.4), dir = rng() * TAU;
+    if (prev) {
+      const d = (prev.R + R) * (0.3 + 0.25 * P.avoid); let best = -1e9;
+      for (let t = 0; t < 16; t++) {
+        const ang = rng() * TAU, cx = prev.ex + Math.cos(ang) * d, cy = prev.ey + Math.sin(ang) * d;
+        let sc = Math.min(0.15, cx - 0.05, 0.95 - cx, cy - 0.05, AR - 0.05 - cy) + rng() * 0.04;
+        for (const o of bodies) if (o !== prev) sc -= Math.max(0, (o.R + R) * 0.7 - Math.hypot(o.x - cx, o.y - cy)) * P.avoid * 0.5;
+        if (sc > best) { best = sc; x = cx; y = cy; dir = ang + (rng() - 0.5) * 1.2; }
+      }
+    }
+    x = clamp(x, 0.08, 0.92); y = clamp(y, 0.1, AR - 0.1);
+    dir += angDiff(Math.atan2(AR / 2 - y, 0.5 - x), dir) * 0.5;         // drift leans toward the middle of the sheet
+    const dx = Math.cos(dir) * R * P.bdDrift, dy = Math.sin(dir) * R * P.bdDrift;
+    const ex = x + dx / 2, ey = y + dy / 2; x -= dx / 2; y -= dy / 2;  // the swept body is centred on (x, y)
+    const harm = bodyHarmonics(rng);
+    bodies.push({ a, b, R, x, y, ex, ey, dir, harm, tot: tot[k], drift: P.bdDrift });
+  });
+
+  renderBodies(F, rng, bodies, feat, bodies.map((_, k) => bodies.length - 1 - k), budget, dots);   // last body in front
+}
+
+// --- Organism 4: FUNGUS / FLOWER — a colony growing out of a clear centre.
+// The rim starts as a small ring (the clear centre) and grows outward with the sound. Its shape is a rose curve,
+// r ∝ 1 + d·cos(k·(θ − φ)), plus slow waves that travel around the rim as it grows. Because the shape keeps
+// turning while it grows, every lobe tip traces a spiral: the petals wind into a curl, and where a lobe moves
+// away faster than the rim grows, the rim doubles back over itself (dark folds). Every syllable raises a new lobe
+// at the next golden-angle position (137.5°, the phyllotaxis rule plants use), which swells and slowly relaxes.
+// Grain is laid between successive rims: dense where the rim moves slowly, light where it moves fast.
+// Pauses leave a growth ring. Time runs outward: the first sound is the centre, the last sound is the edge.
+function simFungus(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2, NA = 256, GOLD = Math.PI * (3 - Math.sqrt(5));
+  const feat = bodyFeatures(F, rng), { E, pE, bE, fE } = feat;
+  let tot = 0; for (let i = 0; i < N; i++) tot += E[i]; if (!(tot > 0)) return;
+  const cum = new Float32Array(N + 1); for (let i = 0; i < N; i++) cum[i + 1] = cum[i] + E[i] / tot;
+  // melody only ever winds the spiral forward (a back-and-forth turn would fold the rim on every syllable)
+  const wind = new Float32Array(N + 1); for (let i = 0; i < N; i++) wind[i + 1] = wind[i] + Math.abs(pE[i + 1] - pE[i]);
+  // syllables → lobes at golden-angle steps; a lobe swells over RISE of the growth and stays (no retreat → no fold lines)
+  const thL = rng() * TAU, lobes = [], RISE = 0.08;
+  for (let i = 0; i < N; i++) if (F.onset[i] && E[i] > 0) lobes.push({ u: cum[i], th: thL + lobes.length * GOLD, a: P.fsLobes * 0.18 * (0.6 + 0.8 * rng()) });
+  const harm = [1, 2, 3].map(h => ({ h, amp: (0.6 + 0.8 * rng()) / Math.sqrt(h), ph: rng() * TAU, w: (rng() < 0.5 ? -1 : 1) * (0.25 + 0.5 * rng()) * TAU }));
+  const R = 0.34 * P.growth, c0 = P.fsCenter, k = Math.round(P.fsPetals), ph0 = rng() * TAU, pw = 0.8 / (1 + 0.6 * P.fsRim);
+  const cx = 0.5 + (rng() - 0.5) * 0.08, cy = AR * 0.5 + (rng() - 0.5) * 0.1, L = P.fsLight, shadowAng = Math.PI / 4;
+  const cS = Math.cos(shadowAng), sS = Math.sin(shadowAng);
+  // lookup tables: cos/sin(h·θ) for the harmonics, and one lobe profile exp(3(cos θ − 1)) to shift around
+  const trig = h => [Float32Array.from({ length: NA + 1 }, (_, q) => Math.cos(h * q / NA * TAU)), Float32Array.from({ length: NA + 1 }, (_, q) => Math.sin(h * q / NA * TAU))];
+  const TK = k ? trig(k) : null, T9 = trig(9), TH = harm.map(h => trig(h.h));
+  const LOBE = Float32Array.from({ length: NA }, (_, q) => Math.exp(3 * (Math.cos(q / NA * TAU) - 1)));
+  const rA = new Float32Array(NA + 1), rB = new Float32Array(NA + 1), cdf = new Float32Array(NA), cumE = new Float32Array(BANDS);
+  // the rim at growth u (0 → 1), with the (smoothed) pitch / brightness of that moment
+  const rim = (u, wnd, bright, out) => {
+    const base = R * (c0 + (1 - c0) * u ** pw), phi = ph0 + P.fsTwist * Math.PI * u + (P.fsTwist < 0 ? -1 : 1) * wnd * P.pitchAmp * 1.5;
+    const ruff = 0.015 * P.chaos * (0.5 + bright), act = []; let lsum = 0;
+    for (const l of lobes) { const d = u - l.u; if (d <= 0) break;
+      const a = l.a * (d < RISE ? (d / RISE) ** 2 * (3 - 2 * d / RISE) : 1); act.push(a, Math.round(l.th / TAU * NA)); lsum += a; }
+    const norm = 1 / (1 + 0.243 * lsum);                                   // 0.243 = mean of one lobe around the rim → size stays put
+    // cos(hθ + α) = cos hθ·cos α − sin hθ·sin α  → per angle only multiply-adds
+    const pk = k ? 0.5 * P.fsDepth : 0, pc = pk * Math.cos(k * phi), ps = pk * Math.sin(k * phi);
+    const a9 = 2 * u * TAU + ph0, rc = ruff * Math.cos(a9), rs = ruff * Math.sin(a9);
+    const hc = harm.map(h => 0.2 * P.chaos * h.amp * Math.cos(h.ph + h.w * u)), hs = harm.map(h => 0.2 * P.chaos * h.amp * Math.sin(h.ph + h.w * u));
+    for (let q = 0; q <= NA; q++) {
+      let s = 1 + rc * T9[0][q] - rs * T9[1][q];
+      if (k) s += pc * TK[0][q] + ps * TK[1][q];
+      for (let h = 0; h < 3; h++) s += hc[h] * TH[h][0][q] - hs[h] * TH[h][1][q];
+      for (let m = 0; m < act.length; m += 2) s += act[m] * LOBE[((q - act[m + 1]) % NA + NA) % NA];
+      out[q] = base * Math.max(0.08, s * norm);
+    }
+  };
+  // grain budget scales with the area covered (Growth changes size, not tone)
+  const D0 = budget / (Math.PI * 0.36 * 0.36), K = Math.min(D0 * Math.PI * R * R * 1.2, 2 * budget) / tot;
+  rim(0, 0, bE[0], rA);
+  let lastOn = -1, ringDone = true;
+  for (let i = 0; i < N; i++) {
+    if (E[i] <= 0) {                                                     // a pause: once, lay a soft growth ring along the rim
+      if (!ringDone && i - lastOn > 12 && P.fsRings > 0) {
+        ringDone = true; let per = 0; for (let q = 0; q < NA; q++) per += Math.hypot(rA[q + 1] - rA[q], rA[q] * TAU / NA);
+        let m = Math.round(per * D0 * 0.01 * P.fsRings);
+        while (m-- > 0) { const a = rng() * NA, q = Math.floor(a), th = a / NA * TAU;
+          const r = rA[q] + (a - q) * (rA[q + 1] - rA[q]) - rng() * rng() * R * 0.05 * (1 + P.fsSoft);   // a soft band just inside the rim
+          pushDot(dots, cx + Math.cos(th) * r, cy + Math.sin(th) * r, 0.0011 * P.dot * (0.5 + rng()), i / N, 0.8); }
+      }
+      continue;
+    }
+    lastOn = i; ringDone = false;
+    rim(cum[i + 1], wind[i + 1], bE[i + 1], rB);
+    // grain between the old rim (A) and the new rim (B); angle ∝ arc length × light
+    const c = K * E[i]; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+    if (n) {
+      let es = 0; for (let b = 0; b < BANDS; b++) { es += energy(F, i, b); cumE[b] = es; }
+      const eAvg = es / BANDS, j = (fE[i] + fE[i + 1]) / 2 * P.rough, t = i / N, R2 = TAU / NA;
+      let acc = 0;
+      for (let q = 0; q < NA; q++) {
+        const r0 = (rA[q] + rB[q]) / 2, r1 = (rA[q + 1] + rB[q + 1]) / 2, th = (q + 0.5) * R2;
+        acc += Math.hypot(r1 - r0, (r0 + r1) / 2 * R2) * Math.max(0, 1 + L * Math.cos(th - shadowAng)) ** (1 + L); cdf[q] = acc;
+      }
+      while (n-- > 0) {
+        const f = rng(), pk = rng() * acc; let lo = 0, hi = NA - 1;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < pk) lo = m + 1; else hi = m; }
+        const cl = lo ? cdf[lo - 1] : 0, fa = (pk - cl) / (cdf[lo] - cl || 1), th = (lo + fa) * R2;
+        const ra = rA[lo] + fa * (rA[lo + 1] - rA[lo]), rb = rB[lo] + fa * (rB[lo + 1] - rB[lo]);
+        const ct = Math.cos(th), st = Math.sin(th), lit = Math.max(0, -(ct * cS + st * sS));
+        const r = ra + f * (rb - ra) + (rng() + rng() - 1) * R * (0.012 * P.fsSoft * (1 + 2 * L * lit) + 0.02 * j);
+        const pick = rng() * es; let b = 0, bh = BANDS - 1;
+        while (b < bh) { const m = (b + bh) >> 1; if (cumE[m] < pick) b = m + 1; else bh = m; }
+        const e = cumE[b] - (b ? cumE[b - 1] : 0);
+        const g = clamp(0.3 + 0.55 * (0.5 + 0.5 * L * (ct * cS + st * sS)) + 0.3 * (e - eAvg), 0, 1);
+        pushDot(dots, cx + ct * r, cy + st * r, 0.0011 * P.dot * (0.5 + rng()), t, g);
+      }
+    }
+    rA.set(rB);
+  }
+}
+
+// --- SPECTROGRAM — frequency (across) over time (along), fully customisable
+const mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (10 ** (m / 2595) - 1);
+function simSpectro(F, seed, budget, dots) {
+  const rng = mulberry32(seed), NB = Math.round(P.sgBands), HB = WIN / 2, binHz = SR / WIN;
+  const fmax = P.sgFmax, fmin = Math.min(P.sgFmin, fmax - 100);
+  const fAt = u => P.sgScale === 'linear' ? fmin + u * (fmax - fmin)
+                 : P.sgScale === 'mel' ? imel(mel(fmin) + u * (mel(fmax) - mel(fmin))) : fmin * (fmax / fmin) ** u;
+  const lo = [], hi = [], tilt = [];
+  for (let b = 0; b < NB; b++) {
+    const f0 = fAt(b / NB), f1 = fAt((b + 1) / NB), a = clamp(Math.floor(f0 / binHz), 1, HB - 1);
+    lo.push(a); hi.push(clamp(Math.ceil(f1 / binHz), a + 1, HB));
+    tilt.push(P.sgTilt * Math.log2(Math.sqrt(f0 * f1) / 250));
+  }
+
+  // 1. frames → time columns (energy in dB per band)
+  const frames = []; for (let i = 0; i < F.N; i++) if (!P.sgSkipSilence || !F.silent[i]) frames.push(i);
+  if (!frames.length) return;
+  const C = clamp(Math.round(P.sgCols), 1, frames.length);
+  let G = new Float32Array(C * NB);
+  const cFrame = new Int32Array(C), cLoud = new Float32Array(C), cPitch = new Float32Array(C), cFlat = new Float32Array(C);
+  for (let c = 0; c < C; c++) {
+    const q0 = Math.floor(c * frames.length / C), q1 = Math.max(q0 + 1, Math.floor((c + 1) * frames.length / C));
+    cFrame[c] = frames[q0];
+    for (let q = q0; q < q1; q++) { const i = frames[q]; cLoud[c] += F.loud[i]; cPitch[c] += F.pitchN[i]; cFlat[c] += F.flat[i]; }
+    cLoud[c] /= q1 - q0; cPitch[c] /= q1 - q0; cFlat[c] /= q1 - q0;
+    for (let b = 0; b < NB; b++) {
+      let pw = 0, n = 0;
+      for (let q = q0; q < q1; q++) { const o = frames[q] * HB; for (let k = lo[b]; k < hi[b]; k++) { const m = F.mag[o + k]; pw += m * m; n++; } }
+      G[c * NB + b] = 10 * Math.log10(pw / n + 1e-18) + tilt[b];
+    }
+  }
+  // 2. smoothing (box blur in time and frequency)
+  const blur = (rad, alongTime) => {
+    if (rad < 1) return; const out = new Float32Array(G.length);
+    for (let c = 0; c < C; c++) for (let b = 0; b < NB; b++) {
+      let sum = 0, n = 0;
+      for (let d = -rad; d <= rad; d++) { const cc = alongTime ? c + d : c, bb = alongTime ? b : b + d;
+        if (cc >= 0 && cc < C && bb >= 0 && bb < NB) { sum += G[cc * NB + bb]; n++; } }
+      out[c * NB + b] = sum / n;
+    }
+    G = out;
+  };
+  blur(Math.round(P.sgTSmooth), true); blur(Math.round(P.sgFSmooth), false);
+  // 3. tone mapping: dB window → threshold → gamma
+  const sample = []; for (let k = 0; k < G.length; k += Math.max(1, Math.floor(G.length / 20000))) sample.push(G[k]);
+  const top = percentile(sample, 0.995), V = new Float32Array(G.length); let total = 0;
+  for (let k = 0; k < G.length; k++) {
+    let v = clamp((G[k] - (top - P.sgRange)) / P.sgRange, 0, 1);
+    v = v <= P.sgThresh ? 0 : ((v - P.sgThresh) / (1 - P.sgThresh)) ** P.sgGamma;
+    V[k] = v; total += v;
+  }
+
+  // 4. geometry: (tu = time 0..1, fu = frequency 0..1) → poster position
+  const h = (AR - 0.32) * P.sgSize, ax = P.sgMargin, aw = 1 - 2 * P.sgMargin;
+  const ay = clamp(AR / 2 - h / 2 + P.sgOffsetY * (AR - h), 0, AR - h), ah = h;
+  const rows = P.sgLayout === 'rows' ? Math.round(P.sgRows) : 1, gap = P.sgGap;
+  const Lext = P.sgRotate ? ah : aw, Aext = P.sgRotate ? aw : ah;        // along-time / across-frequency extents
+  const lane = Aext / rows, laneUse = rows > 1 ? lane * (1 - P.sgRowGap) : lane;
+  const R = Math.min(aw, ah) / 2, a0 = (P.sgStart - 90) * Math.PI / 180, sweep = P.sgSweep * Math.PI / 180;
+  const place = (tu, fu) => {
+    if (P.sgLayout === 'polar') {
+      const r = R * (P.sgInner + (1 - P.sgInner) * fu), a = a0 + tu * sweep;
+      return [0.5 + Math.cos(a) * r, ay + ah / 2 + Math.sin(a) * r];
+    }
+    const r = Math.min(rows - 1, Math.floor(tu * rows)), u = tu * rows - r;
+    const along = u * Lext, across = (rows > 1 ? (P.sgRotate ? r : rows - 1 - r) * lane + (lane - laneUse) / 2 : 0) + fu * laneUse;
+    return P.sgRotate ? [ax + across, ay + along] : [ax + along, ay + ah - across];
+  };
+  const warp = P.sgWarpNoise * 0.06, wf = P.sgWarpFreq;
+  const emit = (tu, fu, s, t, v, c) => {
+    fu *= 1 - P.sgLoud + P.sgLoud * cLoud[c];                            // quiet moments shrink
+    fu += cPitch[c] * 0.12 * P.sgWarpPitch;                               // the melody lifts the whole column
+    if (P.sgFlip) fu = 1 - fu;
+    const fus = P.sgMirror ? [0.5 + fu / 2, 0.5 - fu / 2] : [fu];
+    for (const f of fus) {
+      let [x, y] = place(tu, f);
+      if (warp > 0) { x += (vnoise(tu * wf + f * 1.3, seed) - 0.5) * warp; y += (vnoise(tu * wf * 0.9 + f * 1.7 + 50, seed) - 0.5) * warp; }
+      pushDot(dots, x, y, s, t, v);
+    }
+  };
+
+  // 5. marks
+  const style = P.sgStyle, K = total > 0 ? budget / total / (P.sgMirror ? 2 : 1) : 0;
+  for (let c = 0; c < C; c++) {
+    const t = cFrame[c] / F.N, j = cFlat[c] * P.rough * P.sgJitter;
+    for (let b = 0; b < NB; b++) {
+      const v = V[c * NB + b]; if (v <= 0) continue;
+      if (style === 'halftone') {
+        const fu = (b + 0.5) / NB, mir = P.sgMirror ? 0.5 : 1;
+        const alongCell = P.sgLayout === 'polar' ? sweep * R * (P.sgInner + (1 - P.sgInner) * fu) / C : Lext * rows / C;
+        const acrossCell = (P.sgLayout === 'polar' ? R * (1 - P.sgInner) : laneUse) / NB * mir * (1 - gap);
+        emit((c + 0.5) / C, fu, Math.min(alongCell, acrossCell) * Math.sqrt(v) * P.dot, t, v, c);
+        continue;
+      }
+      const cnt = K * v; let n = Math.floor(cnt) + (rng() < cnt % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const tu = clamp((c + rng()) / C + (rng() - 0.5) * j * 4 / C, 0, 1);
+        const fu = style === 'lines' ? (b + 0.5 + (rng() - 0.5) * (1 - gap) * 0.25) / NB
+                                     : (b + gap / 2 + rng() * (1 - gap) + (rng() - 0.5) * j) / NB;
+        emit(tu, fu, 0.0011 * P.dot * (0.5 + rng()), t, v, c);
+      }
+    }
+  }
+}
+
+// ================================================================ RENDERING
+function activeVoices() { return state.voices.length ? (P.layerAll ? state.voices : [state.voices[state.current]]) : []; }
+function seedFor(voices) {
+  const key = voices.map(v => `${v.feat.N}|${v.feat.stats.medHz.toFixed(1)}|${v.feat.stats.rate.toFixed(2)}`).join('/');
+  return (hashStr(key) ^ Math.imul(state.variation + 1, 2654435761)) >>> 0;
+}
+function tone(v) { const t = P.tone === 'auto' ? (v && v.feat.stats.medHz < 165 ? 'dark' : 'light') : P.tone; return TONES[t]; }
+
+const SIM_KEYS = ['layerAll', 'mode', 'growth', 'chaos', 'branch', 'maxBranches', 'seeds', 'scatter', 'avoid', 'pitchAmp', 'weight', 'density', 'dot', 'depth', 'contrast', 'rough', 'dust'];
+let simCache = { key: '', dots: null };
+function getDots() {
+  const list = activeVoices();
+  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs')));
+  const key = JSON.stringify([keys.map(k => P[k]), state.variation, list.map(v => v.uid)]);
+  if (simCache.key === key) return simCache.dots;
+  const dots = makeDots(), seed = list.length ? seedFor(list) : 1, budget = 260000 * P.density / Math.max(1, list.length);
+  const sim = { growth: simGrowth, bloom: simBloom, bodies: simBodies, fungus: simFungus, spectro: simSpectro }[P.mode];
+  list.forEach((v, k) => sim(v.feat, seed + k * 101, budget, dots));
+  const rng = mulberry32(seed ^ 0xabc);                         // dust: sparse grain over the whole sheet
+  for (let k = 0; k < 30000 * P.dust; k++) pushDot(dots, rng(), rng() * AR, 0.0009 * P.dot * (0.5 + rng()), 0, rng() * 0.5);
+  simCache = { key, dots };
+  return dots;
+}
+
+// pop (optional): { amount, head, win } → dots newer than `win` are drawn bigger (afterglow)
+function drawDots(ctx, dots, W, color, t0, t1, pop) {
+  ctx.save(); ctx.fillStyle = color;
+  const minPx = W > 2000 ? 1.5 : 0.6;
+  dots.forEach((a, L) => {
+    ctx.globalAlpha = ALPHA[L];
+    for (let k = 0; k < a.length; k += 4) {
+      const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+      let s = Math.max(minPx, a[k + 2] * W);
+      if (pop) s *= 1 + pop.amount * 2.5 * (1 - (pop.head - t) / pop.win);
+      ctx.fillRect(a[k] * W - s / 2, a[k + 1] * W - s / 2, s, s);
+    }
+  });
+  ctx.restore();
+}
+
+function suggestKeyword(text) {
+  const stop = new Set('och att det som för med den har inte till på var jag är vi kan ett men om så när hur vad eller från sig mig min mitt mina också bara sedan alltid kanske väldigt the and that this with have for are was you what about from they there their just really'.split(' '));
+  const words = (text || '').toLowerCase().match(/[\p{L}]+/gu) || [];
+  return words.filter(w => w.length >= 4 && !stop.has(w)).sort((a, b) => b.length - a.length)[0] || '';
+}
+
+function drawType(ctx, W, H, col, v, seed) {
+  const fam = `"${P.font}"`, mx = W * 0.06, rng = mulberry32(seed ^ 0x5151);
+  ctx.save(); ctx.fillStyle = col.fg; ctx.textBaseline = 'alphabetic';
+  const ls = px => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${px}px`; };
+  ls(0);
+  const knock = (txt, x, y, lw) => { ctx.lineJoin = 'round'; ctx.strokeStyle = col.bg; ctx.lineWidth = lw; ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y); };
+
+  const ts = W * 0.036; ctx.font = `600 ${ts}px ${fam}`; ctx.textAlign = 'left';
+  P.title.split('\n').forEach((l, k) => knock(l, mx, H * 0.045 + ts * (k + 1) * 1.05, ts * 0.12));
+  const is = W * 0.016; ctx.font = `400 ${is}px ${fam}`; ctx.textAlign = 'right';
+  P.info.split('\n').forEach((l, k) => knock(l, W - mx, H * 0.045 + is * 1.25 * (k + 1), is * 0.2));
+
+  if (v) {
+    const st = v.feat.stats, kw = P.layerAll ? '' : (v.keyword || suggestKeyword(v.transcript));
+    if (kw && P.typeScale > 0) {
+      // keyword: weight ← loudness, tracking ← speech rate, position ← seed
+      const wgt = P.font === 'Instrument Serif' ? 400 : Math.round(clamp(150 + st.meanLoud * 800, 100, 900));
+      let size = W * 0.14 * P.typeScale, track = clamp((3.5 - st.rate) * 0.02, -0.06, 0.08) * size;
+      ctx.font = `${wgt} ${size}px ${fam}`; ls(track);
+      const mw = ctx.measureText(kw).width, maxW = W - mx * 2;
+      if (mw > maxW) { size *= maxW / mw; track *= maxW / mw; ctx.font = `${wgt} ${size}px ${fam}`; ls(track); }
+      const w = Math.min(mw, maxW);
+      const x = mx + rng() * (maxW - w), y = H * (0.25 + rng() * 0.6);
+      ctx.textAlign = 'left'; knock(kw, x, y, size * 0.08); ls(0);
+    }
+    if (P.showData) {
+      const ds = W * 0.0125; ctx.font = `400 ${ds}px "JetBrains Mono"`; ctx.textAlign = 'left';
+      const name = P.layerAll ? `${state.voices.length} voices` : (v.name || '');
+      const data = P.layerAll ? '' :
+        `${st.medHz.toFixed(0)} Hz   ${st.rate.toFixed(1)} syl/s   ${(st.silence * 100).toFixed(0)}% silence   ${st.dur.toFixed(1)} s`;
+      knock(name, mx, H * 0.96, ds * 0.4);
+      ctx.textAlign = 'right'; knock(data, W - mx, H * 0.96, ds * 0.4);
+    }
+  }
+  ctx.restore();
+}
+
+// full poster into any canvas context (used for PNG export)
+function renderFull(ctx, W, H) {
+  const list = activeVoices(), col = tone(list[0]);
+  ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
+  drawDots(ctx, getDots(), W, col.fg, -1, 1);
+  drawType(ctx, W, H, col, list[0], list.length ? seedFor(list) : 1);
+}
+
+// ---------------------------------------------------------------- p5 sketch (screen)
+// Grain is drawn into an offscreen layer; while playing it is added incrementally (the organism grows live).
+let P5, layer = null, layerKey = '', drawnT = 1;
+new p5(p => {
+  P5 = p;
+  p.setup = () => { const [w, h] = stageSize(); p.createCanvas(w, h).parent('stage'); p.pixelDensity(2); p.noLoop(); };
+  p.draw = () => {
+    const list = activeVoices(), col = tone(list[0]), dots = getDots(), W = p.width, H = p.height;
+    if (!layer || layer.width !== W || layer.height !== H) { if (layer) layer.remove(); layer = p.createGraphics(W, H); layer.pixelDensity(2); layerKey = ''; }
+    const v = state.voices[state.current], playing = state.playing && v;
+    let prog = 1, win = 0;
+    if (playing) {
+      prog = playProgress(v);
+      if (state.useEl && prog >= 1 && !state.endPending) {          // reached the end of the trimmed clip
+        state.endPending = true; setTimeout(() => { state.endPending = false; onPlayEnd(); }, 0);
+      }
+      win = P.glow > 0 ? 0.8 * P.glow / v.feat.durSec : 0;      // afterglow window ≈ 0.8 s × glow
+    }
+    const layerT = prog - win;                                    // the layer holds everything older than the afterglow
+    const key = simCache.key + col.fg, lctx = layer.drawingContext;
+    if (layerKey !== key || layerT < drawnT) { layer.clear(); drawnT = -1; layerKey = key; }   // restart layer
+    if (playing && P.trail > 0) {                                 // trail fade: erase a little of the old growth each frame
+      lctx.save(); lctx.globalCompositeOperation = 'destination-out'; lctx.globalAlpha = P.trail * 0.06;
+      lctx.fillRect(0, 0, W, H); lctx.restore();
+    }
+    if (layerT > drawnT) { drawDots(lctx, dots, W, col.fg, drawnT, layerT); drawnT = layerT; }
+
+    // camera: pulse with current loudness + optional slow push-in
+    const fi = v ? Math.min(v.feat.N - 1, Math.floor(prog * v.feat.N)) : 0;
+    state.pulseV = (state.pulseV || 0) * 0.7 + (playing ? v.feat.loud[fi] : 0) * 0.3;
+    const sc = 1 + P.pulse * state.pulseV * 0.05 + (playing ? P.zoom * 0.35 * (1 - prog) ** 2 : 0);
+    p.background(col.bg);
+    p.push(); p.translate(W / 2, H / 2); p.scale(sc); p.translate(-W / 2, -H / 2);
+    p.image(layer, 0, 0, W, H);
+    if (win > 0) drawDots(p.drawingContext, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
+    p.pop();
+    if (playing && P.liveSpec) drawLiveSpec(p.drawingContext, W, H, col, v.feat, fi);
+    drawType(p.drawingContext, W, H, col, list[0], list.length ? seedFor(list) : 1);
+  };
+  p.windowResized = () => { const [w, h] = stageSize(); p.resizeCanvas(w, h); };
+});
+// live frequency strip: the current spectrum as columns of grain (low → high, left → right)
+function drawLiveSpec(ctx, W, H, col, F, fi) {
+  const mx = W * 0.06, y0 = H * 0.935, cw = (W - 2 * mx) / BANDS, d = Math.max(1, W * 0.003), rows = 10;
+  ctx.save(); ctx.fillStyle = col.fg;
+  for (let b = 0; b < BANDS; b++) {
+    const e = energy(F, fi, b), n = Math.round(e * rows);
+    for (let k = 0; k < n; k++) { ctx.globalAlpha = 0.35 + 0.65 * e; ctx.fillRect(mx + b * cw + (cw - d) / 2, y0 - k * d * 1.6, d, d); }
+  }
+  ctx.restore();
+}
+function stageSize() {
+  const el = document.getElementById('stage'), small = innerWidth <= 800;
+  const avH = small ? innerHeight * 0.85 : el.clientHeight - 48, avW = el.clientWidth - 48;
+  let h = avH, w = h / AR; if (w > avW) { w = avW; h = w * AR; }
+  return [Math.floor(w), Math.floor(h)];
+}
+function redrawPoster() { if (P5 && !state.playing) P5.redraw(); updateStats(); }
+
+// ---------------------------------------------------------------- playback & export
+// Normal playback uses a plain <audio> element: it starts reliably on a click and the
+// animation follows its clock. Video export uses Web Audio instead, so the sound can be recorded.
+const audioEl = new Audio();
+audioEl.preservesPitch = true;                                   // speed changes tempo, not pitch
+function voiceUrl(v) { if (!v.url) v.url = URL.createObjectURL(wavBlob(v.buffer)); return v.url; }
+
+function playProgress(v) {
+  if (state.useEl) return clamp((audioEl.currentTime - v.feat.startSec) / v.feat.durSec, 0, 1);
+  return clamp((actx().currentTime - state.playStart) * state.rate / v.feat.durSec, 0, 1);
+}
+function onPlayEnd() {
+  if (!state.playing) return;
+  const again = P.loop && !state.recDest;                         // never loop while exporting video
+  stop(again); if (again) play();
+}
+
+async function play() {
+  const v = state.voices[state.current]; if (!v) return;
+  if (state.playing) return stop();
+  state.rate = P.speed;
+
+  if (!state.recDest) {                                           // ---- normal playback
+    state.useEl = true;
+    if (audioEl.src !== voiceUrl(v)) audioEl.src = voiceUrl(v);
+    audioEl.playbackRate = state.rate;
+    audioEl.currentTime = v.feat.startSec;
+    audioEl.onended = onPlayEnd;
+    const started = audioEl.play();                               // must be called straight from the click
+    state.playing = true; drawnT = 2;                             // drawnT = 2 forces a layer restart
+    document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '■ Stop');
+    P5.loop();
+    try { await started; setStatus(''); }
+    catch (e) { stop(); setStatus('The browser blocked the sound — click ▶ Play again'); }
+    return;
+  }
+
+  // ---- video export: Web Audio, routed both to the speakers and into the recording
+  state.useEl = false;
+  let ac = actx();
+  if (ac.state !== 'running') { try { await ac.resume(); } catch (e) {} }
+  const src = ac.createBufferSource(); src.buffer = v.buffer; src.connect(ac.destination); src.connect(state.recDest);
+  src.playbackRate.value = state.rate;
+  src.start(0, v.feat.startSec, v.feat.durSec + 0.1);
+  state.source = src; state.playing = true; state.playStart = ac.currentTime; drawnT = 2;
+  src.onended = onPlayEnd;
+  document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '■ Stop');
+  P5.loop();
+}
+function stop(quiet = false) {
+  if (state.source) { state.source.onended = null; try { state.source.stop(); } catch (e) {} }
+  audioEl.onended = null; audioEl.pause();
+  state.source = null; state.playing = false; P5.noLoop();
+  layerKey = '';                                                  // redraw the complete poster (undo trail fade)
+  if (!quiet) P5.redraw();
+  document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '▶ Play');
+  if (state.onStop) { const f = state.onStop; state.onStop = null; f(); }
+}
+function wavBlob(buf) {
+  const ch = buf.getChannelData(0), sr = buf.sampleRate, n = ch.length, ab = new ArrayBuffer(44 + n * 2), d = new DataView(ab);
+  const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true);
+  d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, clamp(ch[i], -1, 1) * 32767, true);
+  return new Blob([ab], { type: 'audio/wav' });
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function fileBase() { const v = state.voices[state.current]; return `poster_${(v && v.name || 'voice').replace(/\W+/g, '-')}_${P.mode}_v${state.variation}`; }
+
+function exportPNG() {
+  if (!state.voices.length) return;
+  setStatus('Rendering A3 @ 300 dpi…');
+  setTimeout(() => {
+    const W = 3508, H = 4961, c = document.createElement('canvas'); c.width = W; c.height = H;
+    renderFull(c.getContext('2d'), W, H);
+    c.toBlob(b => { download(b, fileBase() + '.png'); setStatus(''); }, 'image/png');
+  }, 30);
+}
+
+function exportVideo() {
+  if (!state.voices.length || state.playing) return;
+  const ac = actx(), dest = ac.createMediaStreamDestination();
+  const stream = P5.canvas.captureStream(30); stream.addTrack(dest.stream.getAudioTracks()[0]);
+  const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : {});
+  const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => { download(new Blob(chunks, { type: rec.mimeType }), fileBase() + (rec.mimeType.includes('mp4') ? '.mp4' : '.webm')); setStatus(''); };
+  state.recDest = dest; setStatus('Recording video…');
+  rec.start();
+  state.onStop = () => { state.recDest = null; setTimeout(() => rec.stop(), 700); };
+  play();
+}
+
+// ---------------------------------------------------------------- recording (mic + optional live transcript)
+let micRec = null;
+async function toggleRecord() {
+  const btns = document.querySelectorAll('#btnRec, #btnRec2');
+  const btn = { classList: { add: c => btns.forEach(b => b.classList.add(c)), remove: c => btns.forEach(b => b.classList.remove(c)) },
+    set textContent(t) { btns.forEach(b => b.textContent = t); } };
+  if (micRec) { micRec.stop(); return; }
+  stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { setStatus('Microphone blocked — open via http://localhost'); return; }
+  const chunks = []; let transcript = '';
+  micRec = new MediaRecorder(stream);
+  const micRec_type = micRec.mimeType;
+  micRec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const SRec = window.SpeechRecognition || window.webkitSpeechRecognition; let sr = null;
+  if (SRec) { sr = new SRec(); sr.lang = P.lang; sr.continuous = true; sr.interimResults = false;
+    sr.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) transcript += e.results[i][0].transcript + ' '; };
+    try { sr.start(); } catch (e) {} }
+  micRec.onstop = async () => {
+    clearInterval(timer);
+    stream.getTracks().forEach(t => t.stop()); if (sr) try { sr.stop(); } catch (e) {}
+    btn.classList.remove('on'); btn.textContent = '● Record'; micRec = null;
+    // wait until speech recognition has fully released the mic (and the output device has switched back)
+    await new Promise(r => { if (!sr) return setTimeout(r, 300); sr.onend = () => setTimeout(r, 300); setTimeout(r, 2000); });
+    try {
+      resetAudio();
+      const buf = await actx().decodeAudioData(await new Blob(chunks, { type: micRec_type }).arrayBuffer());
+      await addVoice(buf, `Recording ${state.voices.length + 1}`, transcript.trim());
+      persistVoice(state.voices[state.current]);
+      if (P.autoplay) play();
+    } catch (e) { setStatus('Recording could not be decoded — try again'); }
+  };
+  micRec.start(); btn.classList.add('on'); btn.textContent = '■ Stop recording';
+  const t0 = Date.now(), note = SRec ? 'transcribing live' : 'no live transcript in this browser';
+  const timer = setInterval(() => setStatus(`● Recording ${((Date.now() - t0) / 1000).toFixed(0)} s — ${note}`), 250);
+}
+
+// ---------------------------------------------------------------- UI wiring
+const $ = id => document.getElementById(id);
+function refreshVoiceUI() {
+  const sel = $('voiceSel'); sel.innerHTML = '';
+  state.voices.forEach((v, i) => { const o = document.createElement('option'); o.value = i; o.textContent = v.name; sel.appendChild(o); });
+  sel.value = state.current;
+  const v = state.voices[state.current];
+  $('vName').value = v ? v.name : ''; $('vKeyword').value = v ? v.keyword : ''; $('vTranscript').value = v ? v.transcript : '';
+}
+function updateStats() {
+  const v = state.voices[state.current]; if (!v) return;
+  const s = v.feat.stats;
+  $('stats').textContent =
+    `duration   ${s.dur.toFixed(1)} s\nmedian f0  ${s.medHz.toFixed(0)} Hz\nloudness   ${(s.meanLoud * 100).toFixed(0)} %\n` +
+    `brightness ${(s.meanBright * 100).toFixed(0)} %\nsilence    ${(s.silence * 100).toFixed(0)} %\nrate       ${s.rate.toFixed(1)} syl/s\npauses     ${v.feat.pauses.length}`;
+  $('varVal').textContent = '#' + state.variation;
+}
+
+document.querySelectorAll('[data-p]').forEach(el => {
+  const key = el.dataset.p;
+  const read = () => {
+    P[key] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? parseFloat(el.value) : el.value;
+    const val = el.previousElementSibling && el.previousElementSibling.querySelector('.val');
+    if (val) val.textContent = el.value;
+  };
+  el._read = read;
+  read(); el.addEventListener('input', () => { read(); syncPanels(); redrawPoster(); });
+});
+function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' : 'none'; $('growthOnly').style.display = P.mode === 'spectro' ? 'none' : '';
+  $('bodiesOnly').style.display = P.mode === 'bodies' ? '' : 'none'; $('fungusOnly').style.display = P.mode === 'fungus' ? '' : 'none'; }
+syncPanels();
+
+// ---------------------------------------------------------------- looks (named presets) + remembered settings
+// A look lists some params; choosing it sets only those. Voices and the variation number aren't params, so
+// a look never touches them. Saved looks and the last-used settings live in localStorage.
+const LOOKS_KEY = 'voice-poster:looks', LAST_KEY = 'voice-poster:settings';
+const store = {
+  get(k, fb) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+// original values = what the HTML controls declare (not what the browser may have restored into them)
+const DEFAULTS = { ...P };
+document.querySelectorAll('[data-p]').forEach(el => {
+  const o = el.tagName === 'SELECT' && ([...el.options].find(o => o.defaultSelected) || el.options[0]);
+  DEFAULTS[el.dataset.p] = el.type === 'checkbox' ? el.defaultChecked : o ? o.value
+    : el.type === 'range' ? parseFloat(el.defaultValue) : el.defaultValue;
+});
+const BUILTIN_LOOKS = [
+  { name: 'Default', settings: DEFAULTS },
+  { name: 'Folded bodies', settings: { mode: 'bloom', growth: 2.5, chaos: 2, tone: 'light' } },
+  { name: 'Soft bodies', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, scatter: 0.7, tone: 'light' } },
+  { name: 'Fungus spiral', settings: { mode: 'fungus', growth: 1.4, chaos: 1, fsPetals: 3, fsDepth: 0.8, fsTwist: 1, tone: 'light' } },
+  { name: 'Fungus curl', settings: { mode: 'fungus', growth: 1.5, chaos: 1, fsPetals: 2, fsDepth: 0.9, fsTwist: 1, tone: 'light' } },
+];
+const loadLooks = () => { const l = store.get(LOOKS_KEY, []); return Array.isArray(l) ? l.filter(x => x && x.name && x.settings) : []; };
+let savedLooks = loadLooks();
+let currentLook = '';                                   // 'b:<name>' built-in, 's:<name>' saved, '' = custom
+function findLook(id) {
+  const k = id.indexOf(':'); if (k < 0) return null;
+  const name = id.slice(k + 1), list = id.slice(0, k) === 'b' ? BUILTIN_LOOKS : savedLooks;
+  return list.find(l => l.name === name) || null;
+}
+function setParam(key, value) {
+  if (!(key in P) || value == null) return;
+  document.querySelectorAll(`[data-p="${key}"]`).forEach(el => {
+    if (el.type === 'checkbox') el.checked = !!value;
+    else if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(value))) return;
+    else el.value = value;
+    el._read();
+  });
+}
+function applySettings(s, redraw = true) {
+  Object.keys(s).forEach(k => setParam(k, s[k]));
+  syncPanels(); if (redraw) redrawPoster();
+}
+const saveLast = () => store.set(LAST_KEY, { settings: P, look: currentLook });
+function refreshLookUI() {
+  const sel = $('lookSel'); sel.innerHTML = '';
+  const opt = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); return o; };
+  opt(sel, '', '— Custom —').disabled = true;
+  const group = (label, list, kind) => { if (!list.length) return; const g = document.createElement('optgroup'); g.label = label;
+    list.forEach(l => opt(g, kind + ':' + l.name, l.name)); sel.appendChild(g); };
+  group('Built-in', BUILTIN_LOOKS, 'b'); group('Saved', savedLooks, 's');
+  if (!findLook(currentLook)) currentLook = '';
+  sel.value = currentLook;
+  $('btnDelLook').disabled = !currentLook.startsWith('s:');
+}
+$('lookSel').onchange = e => {
+  const l = findLook(e.target.value); if (!l) return;
+  currentLook = e.target.value; applySettings(l.settings); saveLast(); refreshLookUI();
+};
+$('btnSaveLook').onclick = () => {
+  let name = prompt('Name for this look:'); if (name == null || !(name = name.trim())) return;
+  if (BUILTIN_LOOKS.some(l => l.name.toLowerCase() === name.toLowerCase())) { alert(`“${name}” is a built-in look — pick another name.`); return; }
+  savedLooks = loadLooks();                             // pick up looks saved in other tabs
+  const i = savedLooks.findIndex(l => l.name === name);
+  if (i >= 0 && !confirm(`Replace the saved look “${name}”?`)) return;
+  const look = { name, settings: { ...P } };
+  if (i >= 0) savedLooks[i] = look; else savedLooks.push(look);
+  store.set(LOOKS_KEY, savedLooks); currentLook = 's:' + name; saveLast(); refreshLookUI();
+};
+$('btnDelLook').onclick = () => {
+  const l = currentLook.startsWith('s:') && findLook(currentLook);
+  if (!l || !confirm(`Delete the look “${l.name}”? Current settings stay as they are.`)) return;
+  savedLooks = loadLooks().filter(x => x.name !== l.name);
+  store.set(LOOKS_KEY, savedLooks); currentLook = ''; saveLast(); refreshLookUI();
+};
+addEventListener('storage', e => { if (e.key === LOOKS_KEY) { savedLooks = loadLooks(); refreshLookUI(); } });
+// any manual change → "custom" + remember it (runs after the listener above has updated P)
+document.querySelectorAll('[data-p]').forEach(el => el.addEventListener('input', () => {
+  if (currentLook) { currentLook = ''; refreshLookUI(); }
+  saveLast();
+}));
+// restore the last-used settings
+const last = store.get(LAST_KEY, null);
+if (last && last.settings && typeof last.settings === 'object') { applySettings(last.settings, false); currentLook = typeof last.look === 'string' ? last.look : ''; }
+else currentLook = 'b:Default';
+refreshLookUI();
+
+$('btnUpload').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  for (const f of e.target.files) {
+    try { const buf = await actx().decodeAudioData(await f.arrayBuffer()); await addVoice(buf, f.name.replace(/\.[^.]+$/, '')); persistVoice(state.voices[state.current]); }
+    catch (err) { setStatus(`Could not read ${f.name}`); }
+  }
+  e.target.value = '';
+};
+$('btnRec').onclick = toggleRecord;
+$('btnRec2').onclick = toggleRecord;
+$('btnPlay2').onclick = play;
+$('btnWav').onclick = () => { const v = state.voices[state.current]; if (v) download(wavBlob(v.buffer), `${(v.name || 'voice').replace(/\W+/g, '-')}.wav`); };
+$('btnDemo').onclick = () => addVoice(demoBuffer(), 'Demo voice', 'design är att lyssna på det som ännu inte finns');
+$('voiceSel').onchange = e => { stop(); state.current = +e.target.value; refreshVoiceUI(); redrawPoster(); };
+$('vName').oninput = e => { const v = state.voices[state.current]; if (v) { v.name = e.target.value; const o = $('voiceSel').options[state.current]; if (o) o.textContent = v.name; redrawPoster(); saveMeta(v); } };
+$('vKeyword').oninput = e => { const v = state.voices[state.current]; if (v) { v.keyword = e.target.value; redrawPoster(); saveMeta(v); } };
+$('vTranscript').oninput = e => { const v = state.voices[state.current]; if (v) { v.transcript = e.target.value; redrawPoster(); saveMeta(v); } };
+$('btnSuggest').onclick = () => { const v = state.voices[state.current]; if (v) { v.keyword = suggestKeyword(v.transcript); $('vKeyword').value = v.keyword; redrawPoster(); saveMeta(v); } };
+$('btnDel').onclick = async () => {
+  const v = state.voices[state.current]; if (!v) return;
+  if (v.id && !confirm(`Delete “${v.name}”? It is also removed from the pitch stage.`)) return;
+  if (v.id && window.VoiceStore) try { await VoiceStore.remove(v.id); } catch (e) {}
+  dropVoice(state.current);
+};
+$('varPrev').onclick = () => { state.variation = Math.max(0, state.variation - 1); redrawPoster(); };
+$('varNext').onclick = () => { state.variation++; redrawPoster(); };
+$('varShuffle').onclick = () => { state.variation = Math.floor(Math.random() * 9999); redrawPoster(); };
+$('btnPlay').onclick = play;
+$('btnPng').onclick = exportPNG;
+$('btnVideo').onclick = exportVideo;
+addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  if (e.key === 's') $('varShuffle').click();
+});
+
+// fonts must be loaded before canvas can use them
+Promise.all(['Inter', 'Space Grotesk', 'JetBrains Mono', 'Instrument Serif'].flatMap(f => [400, 700].map(w => document.fonts.load(`${w} 40px "${f}"`))))
+  .finally(async () => { await addVoice(demoBuffer(), 'Demo voice', 'design är att lyssna på det som ännu inte finns'); await loadStored(); });
+</script>
+</body>
+</html>
