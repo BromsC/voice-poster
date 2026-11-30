@@ -22,6 +22,8 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
   a.btn { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px; padding: 7px 10px; text-decoration: none; }
   a.btn:hover { border-color: #777; }
+  .head { flex-wrap: wrap; } h1 { white-space: nowrap; }
+  .links { display: flex; gap: 6px; }
   .sub { color: var(--muted); margin: 0 0 12px; }
   fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
   legend { color: var(--muted); padding: 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
@@ -54,7 +56,7 @@
   <aside id="panel">
     <div class="head">
       <h1>Voice → Poster</h1>
-      <a class="btn" href="pitch.html">Pitch stage →</a>
+      <span class="links"><a class="btn" href="v4-looks.html">v4 Looks →</a> <a class="btn" href="pitch.html">Pitch stage →</a></span>
     </div>
     <p class="sub">Beckmans graduation · spectral growth system</p>
 
