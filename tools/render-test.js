@@ -6,7 +6,7 @@
 //   node tools/render-test.js '{"file":"v5-bodies.html","cells":[{"sound":"speech","params":{"mode":"bodies"}}]}'
 //
 // job: { file, out = "render-test.png", cols = 3, cellW = 400, scale = 2, crop = [0, 1],
-//        cells: [{ sound = "demo", params = {}, variation = 0, label }] }
+//        cells: [{ sound = "demo", params = {}, variation = 0, label, transcript }] }
 // sounds (synthetic, args after ":" e.g. "speech:12"): steady = flat broadband noise (no pitch, no syllables),
 //   noise = breathy swelling noise, speech = syllables through formants with pauses, hum = gliding tone, demo
 // p5.js comes from cdnjs; if that host is blocked, it falls back to `npm pack p5@1.11.1` in the OS temp dir.
@@ -80,6 +80,7 @@ window.__sounds = {
       const c = job.cells[i], key = c.sound || 'demo';
       if (!cache[key]) { const [nm, ...a] = key.split(':'); await addVoice(__sounds[nm](...a.map(Number)), key); cache[key] = state.voices[state.voices.length - 1]; }
       stop(true); state.current = state.voices.indexOf(cache[key]);
+      if (c.transcript != null) cache[key].transcript = c.transcript;
       Object.assign(P, base, c.params || {}); state.variation = c.variation || 0;
       const W = cw * job.scale, H = Math.round(W * Math.SQRT2), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const t = performance.now(); renderFull(cv.getContext('2d'), W, H); const ms = Math.round(performance.now() - t);
