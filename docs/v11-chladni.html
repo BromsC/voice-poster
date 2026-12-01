@@ -1,0 +1,2844 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Poster Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@100..800&family=Instrument+Serif&family=Noto+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js"></script>
+<script src="voicestore.js"></script>
+<style>
+  :root { --bg: #161616; --panel: #1e1e1e; --line: #333; --text: #eee; --muted: #999; --accent: #e8e6e1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 Inter, system-ui, sans-serif; }
+  #app { display: flex; height: 100vh; }
+  #panel { width: 330px; flex: none; overflow-y: auto; background: var(--panel);
+    border-right: 1px solid var(--line); padding: 16px; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  h1 { font-size: 15px; margin: 0; font-weight: 700; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  a.btn { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px; padding: 7px 10px; text-decoration: none; }
+  a.btn:hover { border-color: #777; }
+  #verSel { width: auto; flex: none; }
+  .sub { color: var(--muted); margin: 0 0 12px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
+  legend { color: var(--muted); padding: 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  label { display: block; margin: 8px 0 3px; color: var(--muted); font-size: 12px; }
+  label.inline { display: flex; align-items: center; gap: 6px; color: var(--text); }
+  input[type=text], textarea, select { width: 100%; background: #111; color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  textarea { resize: vertical; min-height: 44px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  button { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px;
+    padding: 7px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #777; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  button.rec { color: #ff6b6b; }
+  button.rec.on { background: #ff3b3b; color: #fff; }
+  button:disabled { opacity: .4; cursor: default; border-color: #444; }
+  .val { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  #stats { font: 11px/1.6 "JetBrains Mono", monospace; color: var(--muted); white-space: pre-wrap; }
+  #status { color: #ffb36b; min-height: 1.4em; margin-top: 6px; font-size: 12px; }
+  canvas { box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .swatches { display: flex; gap: 6px; margin-top: 8px; }
+  .swatches label { flex: 1; margin: 0; font-size: 11px; text-align: center; }
+  input[type=color] { display: block; width: 100%; height: 30px; margin-top: 3px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #111; cursor: pointer; }
+  @media (max-width: 800px) {
+    #app { flex-direction: column; height: auto; }
+    #panel { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+    #stage { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <div class="head">
+      <h1>Voice → Poster</h1>
+      <select id="verSel" title="Earlier versions, to compare">
+        <option value="index.html">Current</option>
+        <option value="v11-chladni.html">v11 chladni</option>
+        <option value="v10-captions.html">v10 captions</option>
+        <option value="v9-ipa-mix.html">v9 IPA mix</option>
+        <option value="v8-ipa.html">v8 IPA</option>
+        <option value="v7-shell.html">v7 shell</option>
+        <option value="v6-fungus.html">v6 fungus</option>
+        <option value="v5-bodies.html">v5 bodies</option>
+        <option value="v4-looks.html">v4 looks</option>
+        <option value="v3-live.html">v3 live</option>
+        <option value="v2-before-live.html">v2</option>
+        <option value="v1-swiss.html">v1 swiss</option>
+      </select>
+    </div>
+    <p class="sub">Beckmans graduation · spectral growth system</p>
+
+    <fieldset>
+      <legend>Look</legend>
+      <select id="lookSel"></select>
+      <div class="row">
+        <button id="btnSaveLook">Save current as look…</button>
+        <button id="btnDelLook" disabled title="Delete the selected saved look">Delete look</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Voices</legend>
+      <div class="row">
+        <button id="btnUpload">Upload audio</button>
+        <button id="btnRec" class="rec">● Record</button>
+        <button id="btnDemo">Demo</button>
+        <button id="btnDel" title="Delete the current voice from the shared library">Delete</button>
+      </div>
+      <input id="file" type="file" accept="audio/*" multiple hidden>
+      <label>Current voice</label>
+      <select id="voiceSel"></select>
+      <label class="inline"><input type="checkbox" data-p="layerAll"> Layer all voices (collective)</label>
+      <div id="status"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>This voice</legend>
+      <label>Name</label>
+      <input type="text" id="vName">
+      <label>Keyword (shown on poster)</label>
+      <input type="text" id="vKeyword" placeholder="empty = picked from transcript">
+      <label>Transcript</label>
+      <textarea id="vTranscript" placeholder="Filled automatically when recording in Chrome, or paste it here"></textarea>
+      <div class="row"><button id="btnTranscribe" title="Whisper, runs in this browser; the model downloads once">Transcribe (Whisper)</button><button id="btnSuggest">Suggest keyword</button></div>
+      <p class="sub" id="wordTiming" style="margin:6px 0 0"></p>
+      <label>Transcription language</label>
+      <select data-p="lang">
+        <option value="sv-SE">Svenska</option>
+        <option value="en-US">English</option>
+        <option value="auto">Auto-detect (Whisper)</option>
+      </select>
+      <label>Whisper model</label>
+      <select data-p="asrModel">
+        <option value="tiny">Tiny — fast, ≈ 40 MB</option>
+        <option value="base" selected>Base — good, ≈ 80 MB</option>
+        <option value="small">Small — best, ≈ 250 MB, slow</option>
+      </select>
+      <label class="inline"><input type="checkbox" data-p="asrAuto"> Transcribe automatically after recording / upload</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Growth</legend>
+      <label>Organism</label>
+      <select data-p="mode">
+        <option value="growth">Branching — the voice grows like roots / coral</option>
+        <option value="bloom">Colonies — each phrase blooms like a cell</option>
+        <option value="bodies">Bodies — soft folded volumes</option>
+        <option value="fungus">Fungus / flower — grows out from a clear centre</option>
+        <option value="shell">Shell / horn — 3D, travels through space</option>
+        <option value="forms">Forms — abstract soft 3D bodies in space</option>
+        <option value="chladni">Chladni — sand on a plate vibrating with the voice</option>
+        <option value="spectro">Spectrogram — frequency over time</option>
+      </select>
+      <label>Variation <span class="val" id="varVal">#0</span></label>
+      <div class="row">
+        <button id="varPrev">‹</button>
+        <button id="varShuffle">Shuffle</button>
+        <button id="varNext">›</button>
+      </div>
+      <div id="growthOnly">
+      <label>Growth / size <span class="val"></span></label>
+      <input type="range" data-p="growth" min="0.2" max="3" step="0.01" value="1">
+      <label>Chaos <span class="val"></span></label>
+      <input type="range" data-p="chaos" min="0" max="3" step="0.01" value="1">
+      <label>Branching (syllables) <span class="val"></span></label>
+      <input type="range" data-p="branch" min="0" max="1" step="0.01" value="0.35">
+      <label>Max branches <span class="val"></span></label>
+      <input type="range" data-p="maxBranches" min="1" max="40" step="1" value="12">
+      <label>Start points <span class="val"></span></label>
+      <input type="range" data-p="seeds" min="1" max="6" step="1" value="2">
+      <label>Scatter after pauses <span class="val"></span></label>
+      <input type="range" data-p="scatter" min="0" max="1" step="0.01" value="0.5">
+      <label>Avoid crowding <span class="val"></span></label>
+      <input type="range" data-p="avoid" min="0" max="3" step="0.01" value="1">
+      <label>Pitch steering (melody) <span class="val"></span></label>
+      <input type="range" data-p="pitchAmp" min="0" max="3" step="0.01" value="1">
+      <label>Width (loudness) <span class="val"></span></label>
+      <input type="range" data-p="weight" min="0.1" max="3" step="0.01" value="1">
+      </div>
+      <div id="chladniOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Chladni plate</p>
+      <label>Plate</label>
+      <select data-p="chPlate">
+        <option value="square">Square</option>
+        <option value="poster">Poster format (1 : √2)</option>
+      </select>
+      <label>Material</label>
+      <select data-p="chMaterial">
+        <option value="brass">Brass (ν 0.34)</option>
+        <option value="steel">Steel (ν 0.29)</option>
+        <option value="aluminium">Aluminium (ν 0.33)</option>
+        <option value="glass">Glass (ν 0.22)</option>
+      </select>
+      <label>Plate size → lowest note (Hz; bigger plate = lower = more lines) <span class="val"></span></label>
+      <input type="range" data-p="chF1" min="15" max="400" step="1" value="60">
+      <label>Resonance sharpness (Q) <span class="val"></span></label>
+      <input type="range" data-p="chQ" min="5" max="300" step="1" value="60">
+      <label>Driven at</label>
+      <select data-p="chDrive">
+        <option value="centre">Centre — shaker, like a lab plate</option>
+        <option value="edge">Edge — bowed, like Chladni's violin bow</option>
+        <option value="corner">Corner</option>
+      </select>
+      <label>Pattern</label>
+      <select data-p="chMemory">
+        <option value="live">Real time — modes ring and fade, sand keeps moving</option>
+        <option value="whole">The whole voice at once (average)</option>
+      </select>
+      <label>Resonances at once (1 = clean figure of the strongest note) <span class="val"></span></label>
+      <input type="range" data-p="chRes" min="1" max="10" step="1" value="1">
+      <label>Exposure</label>
+      <select data-p="chExposure">
+        <option value="final">Final — the sand left on the plate (playback shows it moving)</option>
+        <option value="long">Long exposure — every figure the voice drew</option>
+      </select>
+      <label>Volume (how hard the voice shakes the plate) <span class="val"></span></label>
+      <input type="range" data-p="chGain" min="1.2" max="30" step="0.1" value="6">
+      <label>Hops per frame (sand speed) <span class="val"></span></label>
+      <input type="range" data-p="chHops" min="1" max="12" step="1" value="3">
+      <label>Sand (thousand grains) <span class="val"></span></label>
+      <input type="range" data-p="chSand" min="5" max="150" step="1" value="45">
+      <label>Hop length <span class="val"></span></label>
+      <input type="range" data-p="chHop" min="0.2" max="3" step="0.01" value="1">
+      <label>Drift toward the still lines (sand finds them faster) <span class="val"></span></label>
+      <input type="range" data-p="chDrift" min="0" max="2" step="0.01" value="1">
+      <label>Creep toward the still line (thinner lines) <span class="val"></span></label>
+      <input type="range" data-p="chCreep" min="0" max="3" step="0.01" value="1">
+      <label class="inline"><input type="checkbox" data-p="chFall" checked> Sand falls off the free edges</label>
+      <label class="inline"><input type="checkbox" data-p="chPowder"> Fine powder — gathers at the antinodes (Faraday)</label>
+      <label class="inline"><input type="checkbox" data-p="chEdge" checked> Show the plate's edge</label>
+      <p class="sub" style="margin:8px 0 0">Free-edged plate, modes by Rayleigh–Ritz (Ritz 1909); the voice's harmonics excite the modes they hit; sand leaves the moving parts and settles on the still nodal lines. Growth = plate size on the sheet.</p>
+      </div>
+      <div id="formsOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Forms (3D)</p>
+      <label>Thickness <span class="val"></span></label>
+      <input type="range" data-p="fmThick" min="0.1" max="1.2" step="0.01" value="0.4">
+      <label>Edge (low = flat with tight rim, 1 = egg) <span class="val"></span></label>
+      <input type="range" data-p="fmRound" min="0.2" max="1.2" step="0.01" value="0.45">
+      <label>Tilt toward the light ° <span class="val"></span></label>
+      <input type="range" data-p="fmTilt" min="0" max="85" step="1" value="40">
+      <label>Spacing (overlap ← → apart) <span class="val"></span></label>
+      <input type="range" data-p="fmSpace" min="0.2" max="1.6" step="0.01" value="0.7">
+      <label>Direction (into depth ← → sideways) <span class="val"></span></label>
+      <input type="range" data-p="fmSpread" min="0" max="1" step="0.01" value="0.55">
+      <label>Perspective <span class="val"></span></label>
+      <input type="range" data-p="fmPersp" min="0" max="1" step="0.01" value="0.5">
+      <label>Light (contrast) <span class="val"></span></label>
+      <input type="range" data-p="fmLight" min="0" max="1" step="0.01" value="0.85">
+      <label>Crevice shadow <span class="val"></span></label>
+      <input type="range" data-p="fmAO" min="0" max="3" step="0.01" value="1.2">
+      <label>Soft edge (grain scatter) <span class="val"></span></label>
+      <input type="range" data-p="fmSoft" min="0" max="4" step="0.01" value="1">
+      <p class="sub" style="margin:8px 0 0">Phrase = body · first phrase nearest, later ones travel away · Scatter = more bodies · Growth = size · loud = bigger · bright voice = flatter · noisy = lumpier · melody turns the path · Chaos = deform</p>
+      </div>
+      <div id="shellOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Shell / horn (3D)</p>
+      <label>Turns <span class="val"></span></label>
+      <input type="range" data-p="shTurns" min="0.2" max="4" step="0.01" value="1.6">
+      <label>Expansion per turn <span class="val"></span></label>
+      <input type="range" data-p="shExpand" min="1.1" max="12" step="0.01" value="3">
+      <label>Clear centre (distance from axis) <span class="val"></span></label>
+      <input type="range" data-p="shOpen" min="0" max="0.9" step="0.01" value="0.3">
+      <label>Travel along axis (0 = flat coil) <span class="val"></span></label>
+      <input type="range" data-p="shTravel" min="-3" max="3" step="0.01" value="0.8">
+      <label>View tilt ° <span class="val"></span></label>
+      <input type="range" data-p="shTilt" min="0" max="85" step="1" value="35">
+      <label>View rotate ° <span class="val"></span></label>
+      <input type="range" data-p="shRot" min="0" max="360" step="1" value="0">
+      <label>Light (contrast) <span class="val"></span></label>
+      <input type="range" data-p="shLight" min="0" max="1" step="0.01" value="0.85">
+      <label>Crevice shadow <span class="val"></span></label>
+      <input type="range" data-p="shAO" min="0" max="3" step="0.01" value="1">
+      <label>Growth lines (syllables, pauses) <span class="val"></span></label>
+      <input type="range" data-p="shRibs" min="0" max="2" step="0.01" value="0.35">
+      <p class="sub" style="margin:8px 0 0">First sound = the tip in the middle, last sound = the open mouth · Growth = size · Chaos = lobes twisting along the tube · Pitch = melody lifts it through space · Width = loudness swells it</p>
+      </div>
+      <div id="fungusOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Fungus / flower</p>
+      <label>Petals (rose curve, 0 = none) <span class="val"></span></label>
+      <input type="range" data-p="fsPetals" min="0" max="12" step="1" value="3">
+      <label>Petal depth <span class="val"></span></label>
+      <input type="range" data-p="fsDepth" min="0" max="2" step="0.01" value="0.8">
+      <label>Spiral twist <span class="val"></span></label>
+      <input type="range" data-p="fsTwist" min="-3" max="3" step="0.01" value="1">
+      <label>Clear centre <span class="val"></span></label>
+      <input type="range" data-p="fsCenter" min="0" max="0.6" step="0.01" value="0.18">
+      <label>Syllable lobes <span class="val"></span></label>
+      <input type="range" data-p="fsLobes" min="0" max="3" step="0.01" value="1">
+      <label>Growth rings (pauses) <span class="val"></span></label>
+      <input type="range" data-p="fsRings" min="0" max="2" step="0.01" value="0.4">
+      <label>Rim darkness <span class="val"></span></label>
+      <input type="range" data-p="fsRim" min="0" max="2" step="0.01" value="1">
+      <label>Light (shadow side) <span class="val"></span></label>
+      <input type="range" data-p="fsLight" min="0" max="1" step="0.01" value="0.5">
+      <label>Soft edge <span class="val"></span></label>
+      <input type="range" data-p="fsSoft" min="0" max="3" step="0.01" value="1">
+      <p class="sub" style="margin:8px 0 0">Grows out from the centre with the sound · Growth = size · Chaos = ruffles + folds · Pitch = melody winds the spiral tighter · Roughness = noisy sounds scatter</p>
+      </div>
+      <div id="bodiesOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Bodies</p>
+      <label>Roundness (light centre, dark rim) <span class="val"></span></label>
+      <input type="range" data-p="bdRound" min="0" max="2" step="0.01" value="1">
+      <label>Light (shadow side) <span class="val"></span></label>
+      <input type="range" data-p="bdLight" min="0" max="1" step="0.01" value="0.7">
+      <div id="bdDriftRow">
+      <label>Drift (body travels as it grows) <span class="val"></span></label>
+      <input type="range" data-p="bdDrift" min="0" max="1.5" step="0.01" value="0.6">
+      </div>
+      <label>Layering (front bodies hide back ones) <span class="val"></span></label>
+      <input type="range" data-p="bdLayer" min="0" max="1" step="0.01" value="1">
+      <label>Contact shadow <span class="val"></span></label>
+      <input type="range" data-p="bdShadow" min="0" max="3" step="0.01" value="1">
+      <label>Soft edge <span class="val"></span></label>
+      <input type="range" data-p="bdSoft" min="0" max="3" step="0.01" value="1">
+      <p class="sub" id="bdHelp" style="margin:8px 0 0">Growth = size · Chaos = folding · Scatter = new body after pauses · Avoid = spacing · Pitch = melody turns the body · Branching = syllables twist it</p>
+      </div>
+    </fieldset>
+
+    <fieldset id="sgPanel" style="display:none">
+      <legend>Spectrogram</legend>
+      <label>Layout</label>
+      <select data-p="sgLayout">
+        <option value="linear">Linear — time runs across</option>
+        <option value="rows">Rows — wrapped like lines of text</option>
+        <option value="polar">Polar — time runs around a circle</option>
+      </select>
+      <label>Mark style</label>
+      <select data-p="sgStyle">
+        <option value="grain">Grain</option>
+        <option value="lines">Lines — streaks along time</option>
+        <option value="halftone">Halftone — one square per cell</option>
+      </select>
+      <label>Frequency scale</label>
+      <select data-p="sgScale">
+        <option value="log">Logarithmic (musical)</option>
+        <option value="mel">Mel (how we hear)</option>
+        <option value="linear">Linear (physical)</option>
+      </select>
+      <label class="inline"><input type="checkbox" data-p="sgRotate"> Rotate 90° (time runs downward)</label>
+      <label class="inline"><input type="checkbox" data-p="sgFlip"> Flip frequency axis</label>
+      <label class="inline"><input type="checkbox" data-p="sgMirror"> Mirror (symmetric)</label>
+      <label class="inline"><input type="checkbox" data-p="sgSkipSilence"> Remove pauses</label>
+      <p class="sub" style="margin:12px 0 0">Resolution</p>
+      <label>Frequency bands <span class="val"></span></label>
+      <input type="range" data-p="sgBands" min="8" max="256" step="1" value="96">
+      <label>Time columns <span class="val"></span></label>
+      <input type="range" data-p="sgCols" min="20" max="800" step="1" value="360">
+      <label>Lowest frequency (Hz) <span class="val"></span></label>
+      <input type="range" data-p="sgFmin" min="40" max="1000" step="10" value="80">
+      <label>Highest frequency (Hz) <span class="val"></span></label>
+      <input type="range" data-p="sgFmax" min="1000" max="8000" step="100" value="7000">
+      <p class="sub" style="margin:12px 0 0">Tone mapping</p>
+      <label>Dynamic range (dB) <span class="val"></span></label>
+      <input type="range" data-p="sgRange" min="20" max="100" step="1" value="60">
+      <label>Contrast (gamma) <span class="val"></span></label>
+      <input type="range" data-p="sgGamma" min="0.3" max="5" step="0.01" value="1.6">
+      <label>Threshold (cut quiet energy) <span class="val"></span></label>
+      <input type="range" data-p="sgThresh" min="0" max="0.9" step="0.01" value="0.1">
+      <label>High-frequency boost (dB/oct) <span class="val"></span></label>
+      <input type="range" data-p="sgTilt" min="0" max="10" step="0.1" value="4">
+      <label>Time smoothing <span class="val"></span></label>
+      <input type="range" data-p="sgTSmooth" min="0" max="10" step="1" value="1">
+      <label>Frequency smoothing <span class="val"></span></label>
+      <input type="range" data-p="sgFSmooth" min="0" max="6" step="1" value="0">
+      <p class="sub" style="margin:12px 0 0">Geometry</p>
+      <label>Size <span class="val"></span></label>
+      <input type="range" data-p="sgSize" min="0.2" max="1" step="0.01" value="0.75">
+      <label>Side margin <span class="val"></span></label>
+      <input type="range" data-p="sgMargin" min="0" max="0.25" step="0.005" value="0.06">
+      <label>Vertical position <span class="val"></span></label>
+      <input type="range" data-p="sgOffsetY" min="-0.5" max="0.5" step="0.01" value="0">
+      <label>Gap between bands <span class="val"></span></label>
+      <input type="range" data-p="sgGap" min="0" max="0.95" step="0.01" value="0.15">
+      <label>Rows (rows layout) <span class="val"></span></label>
+      <input type="range" data-p="sgRows" min="1" max="16" step="1" value="4">
+      <label>Row spacing (rows layout) <span class="val"></span></label>
+      <input type="range" data-p="sgRowGap" min="0" max="0.8" step="0.01" value="0.25">
+      <label>Inner radius (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgInner" min="0" max="0.9" step="0.01" value="0.25">
+      <label>Sweep angle (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgSweep" min="30" max="360" step="1" value="360">
+      <label>Start angle (polar) <span class="val"></span></label>
+      <input type="range" data-p="sgStart" min="0" max="360" step="1" value="0">
+      <p class="sub" style="margin:12px 0 0">Distortion</p>
+      <label>Loudness scales height <span class="val"></span></label>
+      <input type="range" data-p="sgLoud" min="0" max="1" step="0.01" value="0">
+      <label>Melody wave <span class="val"></span></label>
+      <input type="range" data-p="sgWarpPitch" min="0" max="3" step="0.01" value="0">
+      <label>Organic warp <span class="val"></span></label>
+      <input type="range" data-p="sgWarpNoise" min="0" max="3" step="0.01" value="0">
+      <label>Warp scale <span class="val"></span></label>
+      <input type="range" data-p="sgWarpFreq" min="0.5" max="20" step="0.1" value="4">
+      <label>Grain scatter <span class="val"></span></label>
+      <input type="range" data-p="sgJitter" min="0" max="3" step="0.01" value="0.5">
+      <p class="sub" style="margin:10px 0 0">Tone, grain density, grain size, grey depth and roughness below also apply.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Spectral grain</legend>
+      <label>Tone</label>
+      <select data-p="tone">
+        <option value="light">Black on white</option>
+        <option value="dark">White on black</option>
+        <option value="auto">Auto — low voice = dark</option>
+      </select>
+      <label>Grain density <span class="val"></span></label>
+      <input type="range" data-p="density" min="0.1" max="3" step="0.01" value="1">
+      <label>Grain size <span class="val"></span></label>
+      <input type="range" data-p="dot" min="0.3" max="4" step="0.01" value="1">
+      <label>Grey depth <span class="val"></span></label>
+      <input type="range" data-p="depth" min="0" max="1" step="0.01" value="0.6">
+      <label>Frequency contrast <span class="val"></span></label>
+      <input type="range" data-p="contrast" min="0.5" max="4" step="0.01" value="1.6">
+      <label>Roughness (noisy sounds) <span class="val"></span></label>
+      <input type="range" data-p="rough" min="0" max="3" step="0.01" value="1">
+      <label>Dust <span class="val"></span></label>
+      <input type="range" data-p="dust" min="0" max="1" step="0.01" value="0.15">
+    </fieldset>
+
+    <fieldset>
+      <legend>Marks &amp; colour</legend>
+      <label>Marks</label>
+      <select data-p="marks">
+        <option value="dots">Dots (grain)</option>
+        <option value="ipa">IPA symbols — each mark is the consonant of its moment</option>
+      </select>
+      <label>Symbol size <span class="val"></span></label>
+      <input type="range" data-p="ipaSize" min="4" max="40" step="0.5" value="14">
+      <label>Symbol density <span class="val"></span></label>
+      <input type="range" data-p="ipaDensity" min="0.1" max="5" step="0.01" value="1">
+      <label>Symbol weight</label>
+      <select data-p="ipaWeight">
+        <option value="300">Light</option>
+        <option value="400">Regular</option>
+        <option value="600" selected>Semibold</option>
+        <option value="800">Heavy</option>
+      </select>
+      <label>Phonetic spread (best match ← → whole chart) <span class="val"></span></label>
+      <input type="range" data-p="ipaSpread" min="0" max="1" step="0.01" value="0.45">
+      <label>Transcript words in the symbol mix <span class="val"></span></label>
+      <input type="range" data-p="wordMix" min="0" max="0.5" step="0.005" value="0.06">
+      <label>Colour</label>
+      <select data-p="colorMode">
+        <option value="mono">Mono</option>
+        <option value="sound">Sound colour — resonances → hue, pitch → light, loudness → saturation</option>
+        <option value="highlight">Highlight — box in the sound colour, letter in its complement</option>
+        <option value="three">3 colours — by pitch or loudness</option>
+      </select>
+      <div id="threeOnly" style="display:none">
+        <label>Colour by</label>
+        <select data-p="threeBy">
+          <option value="pitch">Pitch — low · mid · high melody</option>
+          <option value="loud">Loudness — soft · mid · loud</option>
+        </select>
+        <label>Theme</label>
+        <select id="themeSel"></select>
+        <div class="swatches">
+          <label>low<input type="color" data-p="col1" value="#0078bf"></label>
+          <label>mid<input type="color" data-p="col2" value="#ff48b0"></label>
+          <label>high<input type="color" data-p="col3" value="#ffd400"></label>
+        </div>
+        <label>Dither (soft borders between the colours) <span class="val"></span></label>
+        <input type="range" data-p="threeDither" min="0" max="1" step="0.01" value="0.35">
+        <label class="inline"><input type="checkbox" data-p="colorKey" checked> Show colour key on the poster</label>
+      </div>
+      <div id="soundOnly">
+      <label>Colour strength <span class="val"></span></label>
+      <input type="range" data-p="colorChroma" min="0" max="2" step="0.01" value="1">
+      <label>Colour per symbol (sound ← → symbol's place) <span class="val"></span></label>
+      <input type="range" data-p="colorSymbol" min="0" max="1" step="0.01" value="0.5">
+      </div>
+      <label class="inline"><input type="checkbox" data-p="ipaLine"> Show IPA line on the poster</label>
+      <p class="sub" style="margin:8px 0 0">Words come from the Transcript field (filled when recording in Chrome, or type / paste it). Place hues: lips red · teeth / ridge yellow · palate cyan · velum blue · throat magenta. Plosive = burst after a closure · fricative = noise (its pitch → place: s ʃ ç x …) · nasal = voiced low hum · tap = short dip · trill = flutter · approximant / lateral = vowel-like voice (F2 → place)</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Typography</legend>
+      <label>Typeface</label>
+      <select data-p="font">
+        <option>Inter</option>
+        <option>Space Grotesk</option>
+        <option>Instrument Serif</option>
+        <option>JetBrains Mono</option>
+      </select>
+      <label>Keyword scale <span class="val"></span></label>
+      <input type="range" data-p="typeScale" min="0" max="2" step="0.01" value="0.7">
+      <label>Title</label>
+      <textarea data-p="title">Beckmans
+Examen 2027</textarea>
+      <label>Info</label>
+      <textarea data-p="info">Vårutställning
+Stockholm</textarea>
+      <label class="inline"><input type="checkbox" data-p="showData" checked> Show voice data line</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Animation</legend>
+      <div class="row">
+        <button id="btnPlay2" class="primary">▶ Play</button>
+        <button id="btnRec2" class="rec">● Record</button>
+      </div>
+      <label class="inline"><input type="checkbox" data-p="autoplay" checked> Play automatically after recording</label>
+      <label class="inline"><input type="checkbox" data-p="loop"> Loop</label>
+      <label>Speed <span class="val"></span></label>
+      <input type="range" data-p="speed" min="0.25" max="2" step="0.05" value="1">
+      <label>Afterglow (new grain flares up) <span class="val"></span></label>
+      <input type="range" data-p="glow" min="0" max="2" step="0.01" value="0.6">
+      <label>Trail fade (old growth fades) <span class="val"></span></label>
+      <input type="range" data-p="trail" min="0" max="1" step="0.01" value="0">
+      <label>Pulse (breathes with loudness) <span class="val"></span></label>
+      <input type="range" data-p="pulse" min="0" max="2" step="0.01" value="0.4">
+      <label>Camera push-in <span class="val"></span></label>
+      <input type="range" data-p="zoom" min="0" max="1" step="0.01" value="0">
+      <label class="inline"><input type="checkbox" data-p="liveSpec" checked> Live frequency strip while playing</label>
+      <label>Captions (from the transcript)</label>
+      <select data-p="captions">
+        <option value="line">Line — the word being said is highlighted</option>
+        <option value="words">Word by word — words appear as they are said</option>
+        <option value="off">Off</option>
+      </select>
+      <label>Caption position</label>
+      <select data-p="capPos">
+        <option value="bottom">Bottom</option>
+        <option value="middle">Middle</option>
+        <option value="growth">Follow the growth</option>
+      </select>
+      <label>Caption size <span class="val"></span></label>
+      <input type="range" data-p="capSize" min="14" max="70" step="1" value="30">
+    </fieldset>
+
+    <fieldset>
+      <legend>Output</legend>
+      <div class="row">
+        <button id="btnPlay" class="primary">▶ Play</button>
+        <button id="btnPng">PNG A3 300dpi</button>
+        <button id="btnVideo">Video + audio</button>
+        <button id="btnWav">Save audio (.wav)</button>
+      </div>
+      <label>Voice data</label>
+      <div id="stats">–</div>
+    </fieldset>
+    <p class="sub">Keys: Space = play · S = shuffle</p>
+  </aside>
+  <main id="stage"></main>
+</div>
+
+<script>
+/* =====================================================================
+   VOICE → POSTER  ·  spectral growth system (v2)
+   ---------------------------------------------------------------------
+   Pipeline:
+     audio  →  16 kHz mono  →  analyse()  → features + spectrogram (48 bands)
+     features + params + seed  →  simulate organism  →  list of grain dots
+     dots  →  drawn monochrome  (screen / PNG / video)
+
+   Mapping (edit here to change the system):
+     FREQUENCY  → the material: every dot is energy in one frequency band.
+                  Across a branch: low frequencies on one edge, highs on the other.
+                  In a colony: lows at the "top" of the cell, highs at the bottom.
+     loudness   → growth speed + branch / ring width
+     pitch      → steering (melody curls the branches)
+     syllables  → branching points
+     pauses     → the organism scatters: a new colony starts somewhere empty
+     timbre     → noisy sounds scatter the grain (roughness)
+     space      → branches avoid crowded areas (simple physics)
+   ===================================================================== */
+
+// ---------------------------------------------------------------- params
+const P = {
+  layerAll: false, lang: 'sv-SE', asrModel: 'base', asrAuto: false, mode: 'growth',
+  growth: 1, chaos: 1, branch: 0.35, maxBranches: 12, seeds: 2, scatter: 0.5, avoid: 1, pitchAmp: 1, weight: 1,
+  tone: 'light', density: 1, dot: 1, depth: 0.6, contrast: 1.6, rough: 1, dust: 0.15,
+  font: 'Inter', typeScale: 0.7, title: 'Beckmans\nExamen 2027', info: 'Vårutställning\nStockholm', showData: true,
+  // animation (doesn't change the final poster, only how it grows on screen / in video)
+  // spectrogram
+  sgLayout: 'linear', sgStyle: 'grain', sgScale: 'log', sgRotate: false, sgFlip: false, sgMirror: false, sgSkipSilence: false,
+  sgBands: 96, sgCols: 360, sgFmin: 80, sgFmax: 7000, sgRange: 60, sgGamma: 1.6, sgThresh: 0.1, sgTilt: 4, sgTSmooth: 1, sgFSmooth: 0,
+  sgSize: 0.75, sgMargin: 0.06, sgOffsetY: 0, sgGap: 0.15, sgRows: 4, sgRowGap: 0.25, sgInner: 0.25, sgSweep: 360, sgStart: 0,
+  sgLoud: 0, sgWarpPitch: 0, sgWarpNoise: 0, sgWarpFreq: 4, sgJitter: 0.5,
+  // bodies
+  bdRound: 1, bdLight: 0.7, bdDrift: 0.6, bdLayer: 1, bdShadow: 1, bdSoft: 1,
+  // fungus / flower
+  chPlate: 'square', chMaterial: 'brass', chF1: 60, chQ: 60, chDrive: 'centre', chMemory: 'live', chSand: 45, chHop: 1, chGain: 6, chHops: 3, chCreep: 1, chDrift: 1, chExposure: 'final', chRes: 1,
+  chFall: true, chPowder: false, chEdge: true,
+  fmThick: 0.4, fmRound: 0.45, fmTilt: 40, fmSpace: 0.7, fmSpread: 0.55, fmPersp: 0.5, fmLight: 0.85, fmAO: 1.2, fmSoft: 1,
+  shTurns: 1.6, shExpand: 3, shOpen: 0.3, shTravel: 0.8, shTilt: 35, shRot: 0, shLight: 0.85, shAO: 1, shRibs: 0.35,
+  fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
+  marks: 'dots', ipaSize: 14, ipaDensity: 1, ipaWeight: '600', colorMode: 'mono', colorChroma: 1, ipaLine: false,
+  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5,
+  threeBy: 'pitch', col1: '#0078bf', col2: '#ff48b0', col3: '#ffd400', threeDither: 0.35, colorKey: true,
+  captions: 'line', capPos: 'bottom', capSize: 30,
+  autoplay: true, loop: false, speed: 1, glow: 0.6, trail: 0, pulse: 0.4, zoom: 0, liveSpec: true,
+};
+const TONES = { light: { bg: '#f0eee9', fg: '#0e0e0e' }, dark: { bg: '#0c0c0c', fg: '#efede8' } };
+const ALPHA = [0.22, 0.36, 0.5, 0.66, 0.82, 1];     // grey levels for depth
+const AR = Math.SQRT2;                               // poster aspect (A-series): height = width * √2
+
+const state = { voices: [], current: 0, variation: 0, playing: false, playStart: 0, source: null, recDest: null };
+const SR = 16000, HOP = 320, WIN = 1024, FPS = SR / HOP;   // 50 analysis frames / second
+const BANDS = 48, FMIN = 80, FMAX = 7000;
+
+// ---------------------------------------------------------------- utils
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function hash1(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, seed) { const o = (seed % 997) * 13.37; const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return hash1(i + o) * (1 - u) + hash1(i + 1 + o) * u; }
+function smooth(arr, r) { const out = new Float32Array(arr.length);
+  for (let i = 0; i < arr.length; i++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) { const j = i + k; if (j >= 0 && j < arr.length) { s += arr[j]; c++; } } out[i] = s / c; } return out; }
+function percentile(arr, p) { const a = Array.from(arr).sort((x, y) => x - y); return a.length ? a[Math.floor(clamp(p, 0, 1) * (a.length - 1))] : 0; }
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+function setStatus(t) { document.getElementById('status').textContent = t || ''; }
+let _actx; function actx() { if (!_actx) _actx = new (window.AudioContext || window.webkitAudioContext)(); return _actx; }
+// Opening the mic can switch the output device (e.g. AirPods → "call mode"), which can leave an
+// existing AudioContext silent. After each recording we throw the old context away and start fresh.
+// (AudioBuffers aren't tied to a context, so all voices keep working.)
+function resetAudio() { if (_actx) { try { _actx.close(); } catch (e) {} _actx = null; } }
+
+// ---------------------------------------------------------------- FFT (radix-2, in place)
+const HANN = new Float64Array(WIN).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1)));
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const a = i + k, b = a + len / 2;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const ncr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = ncr;
+      } } }
+}
+
+// log-spaced frequency bands (bin ranges) + spectral tilt so highs aren't invisible
+const BAND_LO = [], BAND_HI = [], BAND_TILT = [];
+for (let b = 0; b < BANDS; b++) {
+  const f0 = FMIN * (FMAX / FMIN) ** (b / BANDS), f1 = FMIN * (FMAX / FMIN) ** ((b + 1) / BANDS);
+  BAND_LO.push(Math.max(1, Math.floor(f0 * WIN / SR))); BAND_HI.push(Math.max(Math.floor(f0 * WIN / SR) + 1, Math.ceil(f1 * WIN / SR)));
+  BAND_TILT.push(4 * Math.log2(Math.sqrt(f0 * f1) / 250));
+}
+
+// ---------------------------------------------------------------- audio analysis
+async function toMono16k(buf) {
+  const len = Math.max(WIN, Math.ceil(buf.duration * SR));
+  const off = new OfflineAudioContext(1, len, SR);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return (await off.startRendering()).getChannelData(0);
+}
+
+function analyse(x) {
+  const AC = 640, minLag = Math.floor(SR / 500), maxLag = Math.ceil(SR / 70);
+  const N = Math.max(1, Math.floor((x.length - WIN) / HOP) + 1);
+  const rms = new Float32Array(N), hz = new Float32Array(N), cen = new Float32Array(N), flat = new Float32Array(N);
+  const spec = new Float32Array(N * BANDS), magAll = new Float32Array(N * (WIN / 2));
+  const re = new Float64Array(WIN), im = new Float64Array(WIN), mag = new Float64Array(WIN / 2), r = new Float64Array(maxLag + 2);
+
+  for (let f = 0; f < N; f++) {
+    const o = f * HOP;
+    let s = 0;
+    for (let i = 0; i < WIN; i++) { const v = x[o + i]; s += v * v; re[i] = v * HANN[i]; im[i] = 0; }
+    rms[f] = Math.sqrt(s / WIN);
+
+    // spectrum → bands, brightness (centroid), noisiness (flatness)
+    fft(re, im);
+    let num = 0, den = 0, logS = 0, linS = 0, cnt = 0;
+    for (let k = 1; k < WIN / 2; k++) { const m = Math.hypot(re[k], im[k]); mag[k] = m; magAll[f * (WIN / 2) + k] = m; num += k * m; den += m;
+      if (k >= 2 && k <= 256) { logS += Math.log(m + 1e-9); linS += m; cnt++; } }
+    cen[f] = den > 0 ? num / den * SR / WIN : 0;
+    flat[f] = linS > 0 ? Math.exp(logS / cnt) / (linS / cnt) : 0;
+    for (let b = 0; b < BANDS; b++) {
+      let e = 0; for (let k = BAND_LO[b]; k < BAND_HI[b]; k++) e += mag[k];
+      spec[f * BANDS + b] = 20 * Math.log10(e / (BAND_HI[b] - BAND_LO[b]) + 1e-9) + BAND_TILT[b];
+    }
+
+    // pitch → normalised autocorrelation
+    let e0 = 0; for (let i = 0; i < AC; i++) e0 += x[o + i] * x[o + i];
+    if (e0 < 1e-7) continue;
+    let best = 0;
+    for (let L = minLag; L <= maxLag; L++) {
+      let c = 0, e1 = 0;
+      for (let i = 0; i < AC; i++) { const b = x[o + i + L]; c += x[o + i] * b; e1 += b * b; }
+      r[L] = c / Math.sqrt(e0 * e1 + 1e-12); if (r[L] > best) best = r[L];
+    }
+    if (best < 0.5) continue;
+    let lag = -1; // first strong peak → avoids octave errors
+    for (let L = minLag + 1; L < maxLag; L++) if (r[L] >= 0.85 * best && r[L] >= r[L - 1] && r[L] >= r[L + 1]) { lag = L; break; }
+    if (lag < 0) continue;
+    const a = r[lag - 1], b = r[lag], c = r[lag + 1], d = a - 2 * b + c;
+    hz[f] = SR / (lag + (d !== 0 ? 0.5 * (a - c) / d : 0));
+  }
+
+  // loudness 0..1 over a 40 dB window below the loud peaks
+  const db = Array.from(rms, v => 20 * Math.log10(v + 1e-6));
+  const top = percentile(db, 0.98);
+  let loud = smooth(Float32Array.from(db, v => clamp((v - (top - 40)) / 40, 0, 1)), 1);
+  let silent = Uint8Array.from(loud, v => v < 0.22 ? 1 : 0);
+
+  // trim leading / trailing silence
+  let a0 = 0, a1 = N - 1;
+  while (a0 < N - 1 && silent[a0]) a0++;
+  while (a1 > a0 && silent[a1]) a1--;
+  a0 = Math.max(0, a0 - 5); a1 = Math.min(N - 1, a1 + 5);
+  const sl = arr => arr.slice(a0, a1 + 1);
+  loud = sl(loud); silent = sl(silent);
+  const hzT = sl(hz), cenT = sl(cen), flatT = sl(flat);
+  const M = loud.length;
+
+  // spectrogram → 0..1 over a 50 dB window, lightly smoothed in time
+  const specT = spec.slice(a0 * BANDS, (a1 + 1) * BANDS);
+  const sample = []; for (let k = 0; k < specT.length; k += 7) sample.push(specT[k]);
+  const sTop = percentile(sample, 0.995);
+  const specN = new Float32Array(M * BANDS);
+  for (let i = 0; i < M; i++) for (let b = 0; b < BANDS; b++) {
+    let v = 0, c = 0; for (let k = -1; k <= 1; k++) { const j = i + k; if (j >= 0 && j < M) { v += specT[j * BANDS + b]; c++; } }
+    specN[i * BANDS + b] = clamp((v / c - (sTop - 50)) / 50, 0, 1);
+  }
+
+  // pitch → semitones around speaker's median, held through unvoiced frames
+  const voicedHz = []; for (let i = 0; i < M; i++) if (!silent[i] && hzT[i] > 60 && hzT[i] < 600) voicedHz.push(hzT[i]);
+  const med = voicedHz.length ? percentile(voicedHz, 0.5) : 150;
+  const pRaw = new Float32Array(M);
+  let last = 0;
+  for (let i = 0; i < M; i++) {
+    const st = hzT[i] > 0 ? 12 * Math.log2(hzT[i] / med) : 0;
+    if (!silent[i] && hzT[i] > 60 && hzT[i] < 600 && Math.abs(st) < 14) last = clamp(st / 9, -1, 1);
+    else last *= 0.92;
+    pRaw[i] = last;
+  }
+  const pitchN = smooth(pRaw, 2);
+  const bright = smooth(Float32Array.from(cenT, v => clamp((v - 400) / 2600, 0, 1)), 3);
+  const flatN = smooth(Float32Array.from(flatT, v => clamp(Math.sqrt(v) / 0.6, 0, 1)), 3);
+
+  // pauses ≥ 240 ms
+  const pauses = [];
+  for (let i = 0; i < M;) { if (silent[i]) { let j = i; while (j < M && silent[j]) j++; if (j - i >= 12) pauses.push({ start: i, end: j }); i = j; } else i++; }
+
+  // syllable-ish peaks in loudness → onsets + speech rate
+  const ls = smooth(loud, 3), onset = new Uint8Array(M); let syl = 0, lastPk = -99;
+  for (let i = 1; i < M - 1; i++) if (ls[i] > 0.35 && ls[i] > ls[i - 1] && ls[i] >= ls[i + 1] && i - lastPk >= 6) { syl++; lastPk = i; onset[i] = 1; }
+  const speak = M - silent.reduce((s, v) => s + v, 0);
+  let lsum = 0, bsum = 0; for (let i = 0; i < M; i++) if (!silent[i]) { lsum += loud[i]; bsum += bright[i]; }
+
+  return {
+    N: M, loud, silent, pitchN, bright, flat: flatN, pauses, onset, spec: specN,
+    mag: magAll.slice(a0 * (WIN / 2), (a1 + 1) * (WIN / 2)),             // full spectrum for the spectrogram mode
+    hz: hzT, cen: cenT,                                                    // raw pitch (0 = unvoiced) and spectral centroid, for the phonetics
+    startSec: a0 / FPS, durSec: M / FPS,
+    stats: { dur: M / FPS, medHz: med, meanLoud: speak ? lsum / speak : 0, meanBright: speak ? bsum / speak : 0,
+      silence: 1 - speak / M, rate: speak ? syl / (speak / FPS) : 0 },
+  };
+}
+
+async function addVoice(buffer, name, transcript = '', meta = {}) {
+  setStatus('Analysing…');
+  await new Promise(r => setTimeout(r, 20));
+  const mono = await toMono16k(buffer);
+  const feat = analyse(mono);
+  state.voices.push({ name, buffer, feat, keyword: meta.keyword || '', transcript, uid: Math.random(), id: meta.id || null });
+  if (!meta.keep || state.voices.length === 1) state.current = state.voices.length - 1;
+  refreshVoiceUI(); setStatus(''); if (!meta.keep || !state.playing) redrawPoster();
+}
+
+// ---------------------------------------------------------------- shared library (voicestore.js: recordings saved in this browser)
+async function persistVoice(v, source = 'poster') {
+  if (!window.VoiceStore || !v) return;
+  try { const rec = await VoiceStore.add({ name: v.name, transcript: v.transcript, keyword: v.keyword,
+    audio: VoiceStore.encodeWav(v.buffer), dur: v.buffer.duration, source, liveSegs: v.liveSegs || null }); v.id = rec.id; }
+  catch (e) { console.warn('could not save voice', e); }
+}
+async function addStored(r, keep) {
+  if (!r || state.voices.some(v => v.id === r.id)) return;
+  try { const buf = await actx().decodeAudioData(await r.audio.arrayBuffer());
+    await addVoice(buf, r.name, r.transcript || '', { id: r.id, keyword: r.keyword || '', keep });
+    const v = state.voices.find(x => x.id === r.id); if (v) { v.words = r.words || null; v.wordsText = r.wordsText || ''; v.liveSegs = r.liveSegs || null; } }
+  catch (e) { console.warn('could not load stored voice', r.name, e); }
+}
+async function loadStored() {
+  if (!window.VoiceStore) return;
+  let recs = []; try { recs = await VoiceStore.list(); } catch (e) { return; }
+  for (const r of recs) await addStored(r, false);
+}
+const metaTimers = {};
+function saveMeta(v) {
+  if (!v || !v.id || !window.VoiceStore) return;
+  clearTimeout(metaTimers[v.id]);
+  metaTimers[v.id] = setTimeout(() => VoiceStore.update(v.id, { name: v.name, keyword: v.keyword, transcript: v.transcript,
+    words: v.words || null, wordsText: v.wordsText || '', liveSegs: v.liveSegs || null }), 400);
+}
+function dropVoice(i) {
+  if (i < 0 || i >= state.voices.length) return;
+  if (i === state.current) stop();
+  state.voices.splice(i, 1);
+  if (state.current >= i && state.current > 0) state.current--;
+  state.current = Math.min(state.current, state.voices.length - 1);
+  refreshVoiceUI(); redrawPoster();
+}
+if (window.VoiceStore) VoiceStore.onChange(async m => {
+  const i = state.voices.findIndex(v => v.id === m.id);
+  if (m.type === 'add') addStored(await VoiceStore.get(m.id), true);
+  else if (m.type === 'remove') dropVoice(i);
+  else if (m.type === 'update' && i >= 0) { Object.assign(state.voices[i], m.patch); refreshVoiceUI(); redrawPoster(); }
+});
+
+// demo: a synthetic "voice" (glides, syllables, pauses) so the page isn't empty
+function demoBuffer() {
+  const dur = 11, n = dur * SR, buf = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: SR });
+  const d = buf.getChannelData(0), rnd = mulberry32(7);
+  let ph = 0;
+  const phrases = [[0.3, 2.6], [3.1, 5.4], [6.2, 7.4], [7.8, 10.6]];
+  for (const [t0, t1] of phrases) {
+    let t = t0;
+    while (t < t1) {
+      const sd = 0.12 + rnd() * 0.18, f0 = 140 + rnd() * 90, f1 = f0 * (0.8 + rnd() * 0.45), amp = 0.25 + rnd() * 0.6, noisy = rnd() < 0.3;
+      const s0 = Math.floor(t * SR), s1 = Math.min(n, Math.floor((t + sd) * SR));
+      for (let s = s0; s < s1; s++) {
+        const u = (s - s0) / (s1 - s0), env = Math.sin(Math.PI * u) ** 0.7 * amp, f = f0 + (f1 - f0) * u;
+        ph += 2 * Math.PI * f / SR;
+        let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(ph * h) / h ** 1.3;
+        if (noisy && u < 0.3) v = v * 0.3 + (rnd() * 2 - 1) * 1.2;
+        d[s] += v * env * 0.25;
+      }
+      t += sd + rnd() * 0.04;
+    }
+  }
+  return buf;
+}
+
+// ================================================================ SIMULATION
+// Coordinates are normalised: x ∈ [0,1] (poster width), y ∈ [0,√2].
+// Output: 6 grey-level buckets of dots, each dot = [x, y, size, t] with t ∈ [0,1] = time in the clip.
+
+function makeDots() { return ALPHA.map(() => []); }
+function pushDot(dots, x, y, s, t, e) {
+  const a = 1 - P.depth * (1 - e);                           // energy → grey level
+  dots[clamp(Math.floor((a - 0.2) / 0.8 * ALPHA.length), 0, ALPHA.length - 1)].push(x, y, s, t);
+}
+const energy = (F, i, b) => F.spec[i * BANDS + b] ** P.contrast;
+
+// occupancy grid → lets the organism "feel" where it has already grown
+function makeOcc(G = 56) {
+  const GH = Math.round(G * AR), g = new Float32Array(G * GH);
+  return {
+    at(x, y) { const gx = Math.floor(x * G), gy = Math.floor(y / AR * GH); return (gx < 0 || gy < 0 || gx >= G || gy >= GH) ? 3 : g[gy * G + gx]; },
+    add(x, y, v) { const gx = Math.floor(x * G), gy = Math.floor(y / AR * GH); if (gx >= 0 && gy >= 0 && gx < G && gy < GH) g[gy * G + gx] += v; },
+    emptiest(rng, tries = 40) { let best = null, bv = 1e9;
+      for (let k = 0; k < tries; k++) { const x = 0.12 + rng() * 0.76, y = 0.15 + rng() * (AR - 0.3);
+        let v = 0; for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) v += this.at(x + dx / G, y + dy / G);
+        if (v < bv) { bv = v; best = [x, y]; } } return best; },
+  };
+}
+
+// --- Organism 1: BRANCHING — walkers that grow, steer, split and avoid each other
+function simGrowth(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, occ = makeOcc(), M = 0.06;
+  const stepBase = P.growth * 2.6 / N;
+  let nextId = 0;
+  const spawn = (pos, a, w) => ({ x: pos[0], y: pos[1], a, w, dir: rng() < 0.5 ? -1 : 1, id: nextId++ });
+  let walkers = [];
+  for (let s = 0; s < P.seeds; s++) walkers.push(spawn(occ.emptiest(rng), rng() * Math.PI * 2, 1));
+
+  // phase 1: grow → list of stamps (position, heading, width) along each branch
+  const stamps = []; let silentRun = 0;
+  for (let i = 1; i < N; i++) {
+    if (F.silent[i]) { silentRun++; continue; }
+    if (silentRun >= 12 && rng() < P.scatter) {               // pause → prune and start a new colony
+      walkers.sort((a, b) => b.w - a.w); walkers = walkers.slice(0, Math.max(1, Math.ceil(walkers.length / 2)));
+      walkers.push(spawn(occ.emptiest(rng), rng() * Math.PI * 2, 0.9 + rng() * 0.3));
+    }
+    silentRun = 0;
+    if (F.onset[i] && rng() < P.branch) {                     // syllable → branch
+      const p = walkers[Math.floor(rng() * walkers.length)];
+      const c = spawn([p.x, p.y], p.a + (rng() < 0.5 ? -1 : 1) * (0.5 + rng() * 0.9), p.w * (0.7 + rng() * 0.15));
+      walkers.push(c);
+      if (walkers.length > P.maxBranches) { walkers.sort((a, b) => b.w - a.w); walkers.length = P.maxBranches; }
+    }
+    const loud = F.loud[i], dp = F.pitchN[i] - F.pitchN[i - 1];
+    for (const w of walkers) {
+      let turn = dp * P.pitchAmp * 3 * w.dir + (vnoise(i * 0.035 + w.id * 7.3, seed) - 0.5) * P.chaos * 0.45;
+      const look = 0.035;
+      const l = occ.at(w.x + Math.cos(w.a - 0.6) * look, w.y + Math.sin(w.a - 0.6) * look);
+      const r = occ.at(w.x + Math.cos(w.a + 0.6) * look, w.y + Math.sin(w.a + 0.6) * look);
+      turn += clamp((l - r) * 0.06 * P.avoid, -0.3, 0.3);
+      if (w.x < M || w.x > 1 - M || w.y < M || w.y > AR - M)  // soft walls
+        turn += angDiff(Math.atan2(AR / 2 - w.y, 0.5 - w.x), w.a) * 0.12;
+      w.a += turn;
+      const step = stepBase * (0.25 + loud * 1.5) * (0.5 + 0.5 * w.w);
+      w.x = clamp(w.x + Math.cos(w.a) * step, 0.01, 0.99); w.y = clamp(w.y + Math.sin(w.a) * step, 0.01, AR - 0.01);
+      const hw = (0.003 + loud * 0.03 * P.weight) * w.w;
+      stamps.push([i, w.x, w.y, w.a, hw, step]);
+      occ.add(w.x, w.y, hw * 30);
+    }
+  }
+
+  // phase 2: fill each stamp with grain — the spectrum laid across the branch
+  let total = 0;
+  for (const s of stamps) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, s[0], b); total += e * s[4] * s[5]; }
+  const K = total > 0 ? budget / total : 0;
+  for (const [i, x, y, a, hw, step] of stamps) {
+    const tx = Math.cos(a), ty = Math.sin(a), t = i / N, j = F.flat[i] * P.rough;
+    for (let b = 0; b < BANDS; b++) {
+      const e = energy(F, i, b), c = K * e * hw * step; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const across = ((b + rng()) / BANDS * 2 - 1) * hw + (rng() - 0.5) * j * hw * 1.2;
+        const along = -rng() * step + (rng() - 0.5) * j * hw * 0.5;
+        pushDot(dots, x + tx * along - ty * across, y + ty * along + tx * across, 0.0011 * P.dot * (0.5 + rng()), t, e);
+      }
+    }
+  }
+}
+
+// --- Organism 2: COLONIES — each phrase is a cell that blooms outward; the ring is the spectrum
+function simBloom(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, occ = makeOcc();
+  // phrases = voiced runs, merging short gaps
+  const phrases = []; let s0 = -1, gap = 0;
+  for (let i = 0; i <= N; i++) {
+    const sil = i === N || F.silent[i];
+    if (!sil) { if (s0 < 0) s0 = i; gap = 0; }
+    else if (s0 >= 0 && (++gap > 8 || i === N)) { const e = i - gap + 1; if (e - s0 >= 4) phrases.push([s0, e]); s0 = -1; gap = 0; }
+  }
+  const nuclei = phrases.map(([a, b]) => {
+    const R = clamp(Math.sqrt((b - a) / N) * 0.42 * P.growth, 0.03, 0.6);
+    const pos = occ.emptiest(rng, 60); occ.add(pos[0], pos[1], 20);
+    const edge = Math.min(pos[0], 1 - pos[0], pos[1], AR - pos[1]);
+    return { a, b, R: Math.min(R, edge + 0.02), x: pos[0], y: pos[1], rot: rng() * Math.PI * 2, dx: rng() - 0.5, dy: rng() - 0.5 };
+  });
+
+  const stamps = [];
+  nuclei.forEach((n, k) => {
+    const len = n.b - n.a, dr = n.R / len;
+    for (let i = n.a; i < n.b; i++) {
+      if (F.silent[i]) continue;
+      const u = (i - n.a) / len;
+      const r = n.R * (0.06 + 0.94 * u ** 0.65) * (0.75 + 0.5 * F.loud[i]);
+      // the centre drifts with the melody — cells lean as the voice rises/falls
+      const cx = n.x + n.dx * F.pitchN[i] * 0.05 * P.pitchAmp * P.chaos, cy = n.y + n.dy * F.pitchN[i] * 0.05 * P.pitchAmp * P.chaos;
+      stamps.push([i, cx, cy, r, dr * (0.4 + F.loud[i] * P.weight), k, u]);
+    }
+  });
+  let total = 0;
+  for (const s of stamps) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, s[0], b); total += e * s[3] * s[4]; }
+  const K = total > 0 ? budget / total : 0;
+  for (const [i, cx, cy, r, dr, k, u] of stamps) {
+    const rot = nuclei[k].rot, t = i / N, j = F.flat[i] * P.rough;
+    for (let b = 0; b < BANDS; b++) {
+      const e = energy(F, i, b), c = K * e * r * dr; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const phi = (rng() < 0.5 ? -1 : 1) * (b + rng()) / BANDS * Math.PI;      // lows at top, highs at bottom (mirrored)
+        const warp = 1 + (vnoise(Math.abs(phi) * 1.6 + u * P.chaos * 2.5 + k * 9.1, seed) - 0.5) * P.chaos * 0.55
+                       + Math.sin(phi * 3 + k) * F.pitchN[i] * 0.08 * P.pitchAmp;
+        const rr = r * warp + rng() * dr * 2 + (rng() - 0.5) * j * dr * 10;
+        const th = rot + phi;
+        pushDot(dots, cx + Math.cos(th) * rr, cy + Math.sin(th) * rr, 0.0011 * P.dot * (0.5 + rng()), t, e);
+      }
+    }
+  }
+}
+
+// --- shared by BODIES and FUNGUS ---------------------------------------------------------------------
+// Per-frame energy (all bands summed → no band structure) and smoothed voice features on an energy clock.
+function bodyFeatures(F, rng) {
+  const N = F.N;
+  const E = new Float32Array(N);
+  for (let i = 0; i < N; i++) if (!F.silent[i]) { let e = 0; for (let b = 0; b < BANDS; b++) e += energy(F, i, b); E[i] = e; }
+  // shape inputs run on an energy clock (the same clock the body grows on), so the outline never changes
+  // while growth stalls — quiet frames or pauses would otherwise leave seams and ribs
+  let eSum = 0, eN = 0; for (let i = 0; i < N; i++) if (E[i] > 0) { eSum += E[i]; eN++; }
+  const eMean = eN ? eSum / eN : 1;
+  const clk = new Float32Array(N + 1), pE = new Float32Array(N + 1), bE = new Float32Array(N + 1), fE = new Float32Array(N + 1), ons = [];
+  for (let i = 0, p = 0, br = F.bright[0] || 0, fl = F.flat[0] || 0; i < N; i++) {
+    const step = E[i] / eMean, a = Math.min(1, 0.06 * step);
+    if (E[i] > 0) { p += (F.pitchN[i] - p) * a; br += (F.bright[i] - br) * a; fl += (F.flat[i] - fl) * a;
+      if (F.onset[i]) ons.push({ c: clk[i], a: rng() < 0.5 ? -1 : 1 }); }
+    clk[i + 1] = clk[i] + step; pE[i + 1] = p; bE[i + 1] = br; fE[i + 1] = fl;
+  }
+  // each syllable gives the outline a small, smooth twist (over ~25 voiced frames) → more syllables, more folding
+  const tw = new Float32Array(N + 1);
+  for (let i = 0; i <= N; i++) { let s = 0;
+    for (const o of ons) { const d = (clk[i] - o.c) / 25; if (d <= 0) break; s += o.a * (d >= 1 ? 1 : d * d * (3 - 2 * d)); }
+    tw[i] = s * P.branch * 0.8; }
+  return { E, clk, pE, bE, fE, tw };
+}
+// Grain for a list of soft bodies. `order` lists body indices front → back: a body can be hidden behind the
+// ones before it, and gets a contact shadow from them. Each body: { a, b (frames), R, x, y (start centre),
+// dir (drift direction), drift (drift length in R), harm (outline harmonics), tot (its energy) }.
+// Its outline swells with the voice's energy (silence = it holds still), drifts, and slowly changes shape;
+// where the outline doubles back over itself it folds (dark creases). Grain density follows a lit sphere:
+// light in the middle, dense toward the rim, densest on the shadow side.
+function renderBodies(F, rng, bodies, feat, order, budget, dots) {
+  const N = F.N, TAU = Math.PI * 2, { E, pE, bE, fE, tw } = feat;
+  const MG = 360, MGH = Math.round(MG * AR), front = new Uint8Array(MG * MGH);   // mask of the bodies in front
+  let near = null;                                                     // blurred `front` → contact shadow
+  const cellOf = (x, y) => { const gx = Math.floor(x * MG), gy = Math.floor(y / AR * MGH); return gx < 0 || gy < 0 || gx >= MG || gy >= MGH ? -1 : gy * MG + gx; };
+  // two-pass box blur (≈ gaussian) of `src` over the rectangle [X0..X1]×[Y0..Y1], zero outside the sheet
+  const blurRect = (src, X0, X1, Y0, Y1, r) => {
+    const m = 2 * r, x0 = X0 - m, y0 = Y0 - m, w = X1 - X0 + 1 + 2 * m, h = Y1 - Y0 + 1 + 2 * m;
+    let a = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) { const gy = y0 + y; if (gy < 0 || gy >= MGH) continue;
+      for (let x = 0; x < w; x++) { const gx = x0 + x; if (gx >= 0 && gx < MG) a[y * w + x] = src[gy * MG + gx]; } }
+    for (let pass = 0; pass < 2; pass++) {
+      const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) { let s = 0; const o = y * w;
+        for (let x = -r; x < w + r; x++) { if (x + r < w) s += a[o + x + r]; if (x - r - 1 >= 0) s -= a[o + x - r - 1]; if (x >= 0 && x < w) tmp[o + x] = s / (2 * r + 1); } }
+      for (let x = 0; x < w; x++) { let s = 0;
+        for (let y = -r; y < h + r; y++) { if (y + r < h) s += tmp[(y + r) * w + x]; if (y - r - 1 >= 0) s -= tmp[(y - r - 1) * w + x]; if (y >= 0 && y < h) out[y * w + x] = s / (2 * r + 1); } }
+      a = out;
+    }
+    const res = new Float32Array((X1 - X0 + 1) * (Y1 - Y0 + 1));
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) res[(y - Y0) * (X1 - X0 + 1) + (x - X0)] = a[(y - y0) * w + (x - x0)];
+    return res;
+  };
+  // grain per area stays constant (Growth changes size, not tone): the budget fills a body of radius 0.36
+  const area = B => Math.PI * B.R * B.R * (1 + 0.6 * P.chaos * 0.3) + 2 * B.R * B.R * B.drift;
+  let want = 0; for (const B of bodies) want += area(B);
+  const D0 = budget / (Math.PI * 0.36 * 0.36), D = D0 * Math.min(1, 2 * budget / (want * D0));     // capped at 2× budget
+  const C = 0.22 * P.chaos, shadowAng = Math.PI / 4, L = P.bdLight;   // light from the upper left
+  const rhoAt = u => Math.sqrt(Math.max(0, u * (1 + P.bdRound * (1 - u))));             // sphere-like profile; >1 overshoots → rim fold
+  const shapeAt = (B, th, u, amp3, pit, twi) => { let sh = 1;
+    for (const h of B.harm) sh += C * h.amp * (h.h === 3 ? amp3 : 1) * Math.cos(h.h * th + h.ph + h.w * u * P.chaos + (pit + twi * h.t) / h.h);
+    return Math.max(0.15, sh); };
+  const cum = new Float32Array(N + 1), cxs = new Float32Array(N + 1), cys = new Float32Array(N + 1);
+  const cumE = new Float32Array(BANDS), NA = 128, rA = new Float32Array(NA + 1);
+  const shA = new Float32Array(NA + 1), shB = new Float32Array(NA + 1), cdf = new Float32Array(NA);
+  const cS = Math.cos(shadowAng), sS = Math.sin(shadowAng);
+  const COS = Float32Array.from({ length: NA + 1 }, (_, q) => Math.cos(q / NA * TAU)), SIN = Float32Array.from({ length: NA + 1 }, (_, q) => Math.sin(q / NA * TAU));
+  const XMAX = 24, xs = new Float32Array(MGH * XMAX), xcnt = new Uint8Array(MGH), px_ = new Float32Array(NA + 1), py_ = new Float32Array(NA + 1);
+  const fm = new Float32Array(MG * MGH);                               // `front` as floats, for the blur
+  order.forEach((k, oi) => {
+    const B = bodies[k], R = B.R;
+    // energy-time u (0..1) and the drifting centre, frame by frame
+    cum[B.a] = 0; cxs[B.a] = B.x; cys[B.a] = B.y;
+    for (let i = B.a; i < B.b; i++) {
+      const du = E[i] / B.tot, ang = B.dir + pE[i] * P.pitchAmp * 0.8;
+      cum[i + 1] = cum[i] + du;
+      cxs[i + 1] = cxs[i] + Math.cos(ang) * R * B.drift * du; cys[i + 1] = cys[i] + Math.sin(ang) * R * B.drift * du;
+    }
+    const K = D * area(B) / B.tot;
+    for (let i = B.a; i < B.b; i++) {
+      if (E[i] <= 0) continue;
+      const c = K * E[i]; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+      if (!n) continue;
+      let es = 0; for (let b = 0; b < BANDS; b++) { es += energy(F, i, b); cumE[b] = es; }
+      const t = i / N, j = (fE[i] + fE[i + 1]) / 2 * P.rough, eAvg = es / BANDS;
+      // outline at the start (A) and end (B) of this frame; angles are drawn ∝ outline length × shading
+      const pit0 = pE[i] * P.pitchAmp * 1.2, pit1 = pE[i + 1] * P.pitchAmp * 1.2, rhoM = rhoAt((cum[i] + cum[i + 1]) / 2);
+      for (let q = 0; q <= NA; q++) { const th = q / NA * TAU;
+        shA[q] = shapeAt(B, th, cum[i], 0.5 + bE[i], pit0, tw[i]); shB[q] = shapeAt(B, th, cum[i + 1], 0.5 + bE[i + 1], pit1, tw[i + 1]); }
+      let acc = 0;
+      for (let q = 0; q < NA; q++) { const th = (q + 0.5) / NA * TAU;
+        acc += (shA[q] + shA[q + 1] + shB[q] + shB[q + 1]) * Math.max(0, 1 + L * rhoM * Math.cos(th - shadowAng)) ** (1 + L); cdf[q] = acc; }
+      while (n-- > 0) {
+        const f = rng(), u = cum[i] + f * (cum[i + 1] - cum[i]);        // everything interpolated within the frame → no rings
+        const cx = cxs[i] + f * (cxs[i + 1] - cxs[i]), cy = cys[i] + f * (cys[i + 1] - cys[i]);
+        const rho = rhoAt(u);
+        let lo = 0, hi = NA - 1; const pk = rng() * acc;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < pk) lo = m + 1; else hi = m; }
+        const c0 = lo ? cdf[lo - 1] : 0, fa = (pk - c0) / (cdf[lo] - c0 || 1);   // position inside the bin is itself uniform
+        const th = (lo + fa) / NA * TAU, ct = Math.cos(th), st = Math.sin(th);
+        const sh = (shA[lo] + fa * (shA[lo + 1] - shA[lo])) * (1 - f) + (shB[lo] + fa * (shB[lo + 1] - shB[lo])) * f;
+        // band only sets the grey level and a hair of depth across the outline (lows inside, highs outside)
+        const pick = rng() * es; let b = 0, bh = BANDS - 1;
+        while (b < bh) { const m = (b + bh) >> 1; if (cumE[m] < pick) b = m + 1; else bh = m; }
+        const e0 = b ? cumE[b - 1] : 0, e = cumE[b] - e0, fb = (pick - e0) / (e || 1);
+        const lit = Math.max(0, -(ct * cS + st * sS));                     // the lit side fades out softly, the shadow side stays crisp
+        const fuzz = (rng() + rng() - 1) * R * (0.024 * P.bdSoft * (0.4 + rho) * (1 + 2 * L * lit) + 0.03 * j);
+        const rr = R * rho * sh + ((b + fb) / BANDS - 0.5) * 0.02 * P.weight * R + fuzz;
+        const px = cx + ct * rr, py = cy + st * rr;
+        // grey follows the light (shadow side darker); band energy only adds texture within the frame, so syllables don't leave rings
+        const g = clamp(0.3 + 0.55 * (0.5 + 0.5 * L * rho * (ct * cS + st * sS)) + 0.3 * (e - eAvg), 0, 1);
+        const cell = cellOf(px, py);
+        if (cell >= 0 && front[cell] && (P.bdLayer >= 1 || rng() < P.bdLayer)) continue;   // hidden behind a body in front
+        pushDot(dots, px, py, 0.0011 * P.dot * (0.5 + rng()), t, g);
+        if (near && cell >= 0 && near[cell] > 0.01 && P.bdShadow > 0) { // contact shadow: extra grain close to a body in front
+          const x = near[cell] * P.bdShadow * 3; let m = Math.floor(x) + (rng() < x % 1 ? 1 : 0);
+          while (m-- > 0) pushDot(dots, px + (rng() - 0.5) * 0.004, py + (rng() - 0.5) * 0.004, 0.0011 * P.dot * (0.5 + rng()), t, Math.max(g, 0.75));
+        }
+      }
+    }
+    // this body's silhouette (union of its filled outlines over time) joins the mask for the bodies behind it
+    if (oi < order.length - 1) {
+      let bx0 = MG, bx1 = -1, by0 = MGH, by1 = -1;                     // bounding box of this body in the mask
+      for (let i = B.a; i < B.b; i++) {
+        if (E[i] <= 0 || (i - B.a) % 3 && i < B.b - 1) continue;
+        const u = cum[i + 1], rho = rhoAt(u), cx = cxs[i + 1], cy = cys[i + 1];
+        const amp3 = 0.5 + bE[i + 1], pit = pE[i + 1] * P.pitchAmp * 1.2, twi = tw[i + 1];
+        // outline polygon in grid units → scanline fill (crossings bucketed per row)
+        xcnt.fill(0); let ylo = MGH, yhi = -1;
+        for (let q = 0; q <= NA; q++) { const r = R * rho * shapeAt(B, q / NA * TAU, u, amp3, pit, twi);
+          px_[q] = (cx + COS[q] * r) * MG; py_[q] = (cy + SIN[q] * r) / AR * MGH; }
+        for (let q = 0; q < NA; q++) {
+          const x0 = px_[q], y0 = py_[q], x1 = px_[q + 1], y1 = py_[q + 1]; if (y0 === y1) continue;
+          const ya = Math.max(0, Math.ceil(Math.min(y0, y1) - 0.5)), yb = Math.min(MGH - 1, Math.ceil(Math.max(y0, y1) - 0.5) - 1);
+          for (let gy = ya; gy <= yb; gy++) { const yc = gy + 0.5, nk = xcnt[gy];
+            if (nk < XMAX) { xs[gy * XMAX + nk] = x0 + (yc - y0) * (x1 - x0) / (y1 - y0); xcnt[gy] = nk + 1; } }
+          if (ya < ylo) ylo = ya; if (yb > yhi) yhi = yb;
+        }
+        for (let gy = ylo; gy <= yhi; gy++) {
+          const nk = xcnt[gy]; if (nk < 2) continue;
+          const row = xs.subarray(gy * XMAX, gy * XMAX + nk).sort();
+          for (let m = 0; m + 1 < nk; m += 2) {
+            const xa = Math.max(0, Math.ceil(row[m] - 0.5)), xb = Math.min(MG - 1, Math.ceil(row[m + 1] - 0.5) - 1);
+            if (xb >= xa) { front.fill(1, gy * MG + xa, gy * MG + xb + 1); fm.fill(1, gy * MG + xa, gy * MG + xb + 1);
+              if (xa < bx0) bx0 = xa; if (xb > bx1) bx1 = xb; if (gy < by0) by0 = gy; if (gy > by1) by1 = gy; }
+          }
+        }
+      }
+      // contact shadow = blurred mask, updated only around this body
+      if (bx1 >= 0) {
+        if (!near) near = new Float32Array(MG * MGH);
+        const pad = 6, X0 = Math.max(0, bx0 - pad), X1 = Math.min(MG - 1, bx1 + pad), Y0 = Math.max(0, by0 - pad), Y1 = Math.min(MGH - 1, by1 + pad);
+        const bl = blurRect(fm, X0, X1, Y0, Y1, 3);
+        for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const q = y * MG + x;
+          near[q] = front[q] ? 0 : Math.min(1, bl[(y - Y0) * (X1 - X0 + 1) + (x - X0)] * 2); }
+      }
+    }
+  });
+}
+const bodyHarmonics = rng => [2, 3, 4].map(h => ({ h, amp: (0.6 + rng() * 0.8) / h, ph: rng() * Math.PI * 2, w: (rng() - 0.5) * 2 * Math.PI, t: rng() * 2 - 1 }));
+
+// --- Organism 3: BODIES — soft rounded volumes, no frequency bands.
+// Each phrase inflates a body; later bodies sit in front of earlier ones and cast a soft contact shadow on them.
+function simBodies(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2;
+  // 1. bodies = voiced runs; pauses shorter than gapMax are bridged (scatter ↑ → more bodies)
+  const gapMax = Math.round(6 + (1 - P.scatter) ** 2 * 100), runs = [];
+  for (let i = 0, s0 = -1, gap = 0; i <= N; i++) {
+    const sil = i === N || F.silent[i];
+    if (!sil) { if (s0 < 0) s0 = i; gap = 0; }
+    else if (s0 >= 0 && (++gap > gapMax || i === N)) {
+      const e = i - gap + 1;
+      if (e - s0 >= 6 || !runs.length) runs.push([s0, e]); else runs[runs.length - 1][1] = e;   // tiny runs join the previous body
+      s0 = -1; gap = 0;
+    }
+  }
+  const feat = bodyFeatures(F, rng), E = feat.E;
+  const tot = runs.map(([a, b]) => { let s = 0; for (let i = a; i < b; i++) s += E[i]; return s; });
+  const all = tot.reduce((x, y) => x + y, 0); if (!(all > 0)) return;
+
+  // 2. place bodies: each one overlaps the previous; Avoid crowding pushes them apart
+  const bodies = [];
+  runs.forEach(([a, b], k) => {
+    const R = clamp(0.42 * P.growth * (tot[k] / all) ** 0.4, 0.04, 0.9), prev = bodies[bodies.length - 1];
+    let x = 0.3 + rng() * 0.4, y = AR * (0.3 + rng() * 0.4), dir = rng() * TAU;
+    if (prev) {
+      const d = (prev.R + R) * (0.3 + 0.25 * P.avoid); let best = -1e9;
+      for (let t = 0; t < 16; t++) {
+        const ang = rng() * TAU, cx = prev.ex + Math.cos(ang) * d, cy = prev.ey + Math.sin(ang) * d;
+        let sc = Math.min(0.15, cx - 0.05, 0.95 - cx, cy - 0.05, AR - 0.05 - cy) + rng() * 0.04;
+        for (const o of bodies) if (o !== prev) sc -= Math.max(0, (o.R + R) * 0.7 - Math.hypot(o.x - cx, o.y - cy)) * P.avoid * 0.5;
+        if (sc > best) { best = sc; x = cx; y = cy; dir = ang + (rng() - 0.5) * 1.2; }
+      }
+    }
+    x = clamp(x, 0.08, 0.92); y = clamp(y, 0.1, AR - 0.1);
+    dir += angDiff(Math.atan2(AR / 2 - y, 0.5 - x), dir) * 0.5;         // drift leans toward the middle of the sheet
+    const dx = Math.cos(dir) * R * P.bdDrift, dy = Math.sin(dir) * R * P.bdDrift;
+    const ex = x + dx / 2, ey = y + dy / 2; x -= dx / 2; y -= dy / 2;  // the swept body is centred on (x, y)
+    const harm = bodyHarmonics(rng);
+    bodies.push({ a, b, R, x, y, ex, ey, dir, harm, tot: tot[k], drift: P.bdDrift });
+  });
+
+  renderBodies(F, rng, bodies, feat, bodies.map((_, k) => bodies.length - 1 - k), budget, dots);   // last body in front
+}
+
+// --- Organism 4: FUNGUS / FLOWER — a colony growing out of a clear centre.
+// The rim starts as a small ring (the clear centre) and grows outward with the sound. Its shape is a rose curve,
+// r ∝ 1 + d·cos(k·(θ − φ)), plus slow waves that travel around the rim as it grows. Because the shape keeps
+// turning while it grows, every lobe tip traces a spiral: the petals wind into a curl, and where a lobe moves
+// away faster than the rim grows, the rim doubles back over itself (dark folds). Every syllable raises a new lobe
+// at the next golden-angle position (137.5°, the phyllotaxis rule plants use), which swells and slowly relaxes.
+// Grain is laid between successive rims: dense where the rim moves slowly, light where it moves fast.
+// Pauses leave a growth ring. Time runs outward: the first sound is the centre, the last sound is the edge.
+function simFungus(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2, NA = 256, GOLD = Math.PI * (3 - Math.sqrt(5));
+  const feat = bodyFeatures(F, rng), { E, pE, bE, fE } = feat;
+  let tot = 0; for (let i = 0; i < N; i++) tot += E[i]; if (!(tot > 0)) return;
+  const cum = new Float32Array(N + 1); for (let i = 0; i < N; i++) cum[i + 1] = cum[i] + E[i] / tot;
+  // melody only ever winds the spiral forward (a back-and-forth turn would fold the rim on every syllable)
+  const wind = new Float32Array(N + 1); for (let i = 0; i < N; i++) wind[i + 1] = wind[i] + Math.abs(pE[i + 1] - pE[i]);
+  // syllables → lobes at golden-angle steps; a lobe swells over RISE of the growth and stays (no retreat → no fold lines)
+  const thL = rng() * TAU, lobes = [], RISE = 0.08;
+  for (let i = 0; i < N; i++) if (F.onset[i] && E[i] > 0) lobes.push({ u: cum[i], th: thL + lobes.length * GOLD, a: P.fsLobes * 0.18 * (0.6 + 0.8 * rng()) });
+  const harm = [1, 2, 3].map(h => ({ h, amp: (0.6 + 0.8 * rng()) / Math.sqrt(h), ph: rng() * TAU, w: (rng() < 0.5 ? -1 : 1) * (0.25 + 0.5 * rng()) * TAU }));
+  const R = 0.34 * P.growth, c0 = P.fsCenter, k = Math.round(P.fsPetals), ph0 = rng() * TAU, pw = 0.8 / (1 + 0.6 * P.fsRim);
+  const cx = 0.5 + (rng() - 0.5) * 0.08, cy = AR * 0.5 + (rng() - 0.5) * 0.1, L = P.fsLight, shadowAng = Math.PI / 4;
+  const cS = Math.cos(shadowAng), sS = Math.sin(shadowAng);
+  // lookup tables: cos/sin(h·θ) for the harmonics, and one lobe profile exp(3(cos θ − 1)) to shift around
+  const trig = h => [Float32Array.from({ length: NA + 1 }, (_, q) => Math.cos(h * q / NA * TAU)), Float32Array.from({ length: NA + 1 }, (_, q) => Math.sin(h * q / NA * TAU))];
+  const TK = k ? trig(k) : null, T9 = trig(9), TH = harm.map(h => trig(h.h));
+  const LOBE = Float32Array.from({ length: NA }, (_, q) => Math.exp(3 * (Math.cos(q / NA * TAU) - 1)));
+  const rA = new Float32Array(NA + 1), rB = new Float32Array(NA + 1), cdf = new Float32Array(NA), cumE = new Float32Array(BANDS);
+  // the rim at growth u (0 → 1), with the (smoothed) pitch / brightness of that moment
+  const rim = (u, wnd, bright, out) => {
+    const base = R * (c0 + (1 - c0) * u ** pw), phi = ph0 + P.fsTwist * Math.PI * u + (P.fsTwist < 0 ? -1 : 1) * wnd * P.pitchAmp * 1.5;
+    const ruff = 0.015 * P.chaos * (0.5 + bright), act = []; let lsum = 0;
+    for (const l of lobes) { const d = u - l.u; if (d <= 0) break;
+      const a = l.a * (d < RISE ? (d / RISE) ** 2 * (3 - 2 * d / RISE) : 1); act.push(a, Math.round(l.th / TAU * NA)); lsum += a; }
+    const norm = 1 / (1 + 0.243 * lsum);                                   // 0.243 = mean of one lobe around the rim → size stays put
+    // cos(hθ + α) = cos hθ·cos α − sin hθ·sin α  → per angle only multiply-adds
+    const pk = k ? 0.5 * P.fsDepth : 0, pc = pk * Math.cos(k * phi), ps = pk * Math.sin(k * phi);
+    const a9 = 2 * u * TAU + ph0, rc = ruff * Math.cos(a9), rs = ruff * Math.sin(a9);
+    const hc = harm.map(h => 0.2 * P.chaos * h.amp * Math.cos(h.ph + h.w * u)), hs = harm.map(h => 0.2 * P.chaos * h.amp * Math.sin(h.ph + h.w * u));
+    for (let q = 0; q <= NA; q++) {
+      let s = 1 + rc * T9[0][q] - rs * T9[1][q];
+      if (k) s += pc * TK[0][q] + ps * TK[1][q];
+      for (let h = 0; h < 3; h++) s += hc[h] * TH[h][0][q] - hs[h] * TH[h][1][q];
+      for (let m = 0; m < act.length; m += 2) s += act[m] * LOBE[((q - act[m + 1]) % NA + NA) % NA];
+      out[q] = base * Math.max(0.08, s * norm);
+    }
+  };
+  // grain budget scales with the area covered (Growth changes size, not tone)
+  const D0 = budget / (Math.PI * 0.36 * 0.36), K = Math.min(D0 * Math.PI * R * R * 1.2, 2 * budget) / tot;
+  rim(0, 0, bE[0], rA);
+  let lastOn = -1, ringDone = true;
+  for (let i = 0; i < N; i++) {
+    if (E[i] <= 0) {                                                     // a pause: once, lay a soft growth ring along the rim
+      if (!ringDone && i - lastOn > 12 && P.fsRings > 0) {
+        ringDone = true; let per = 0; for (let q = 0; q < NA; q++) per += Math.hypot(rA[q + 1] - rA[q], rA[q] * TAU / NA);
+        let m = Math.round(per * D0 * 0.01 * P.fsRings);
+        while (m-- > 0) { const a = rng() * NA, q = Math.floor(a), th = a / NA * TAU;
+          const r = rA[q] + (a - q) * (rA[q + 1] - rA[q]) - rng() * rng() * R * 0.05 * (1 + P.fsSoft);   // a soft band just inside the rim
+          pushDot(dots, cx + Math.cos(th) * r, cy + Math.sin(th) * r, 0.0011 * P.dot * (0.5 + rng()), i / N, 0.8); }
+      }
+      continue;
+    }
+    lastOn = i; ringDone = false;
+    rim(cum[i + 1], wind[i + 1], bE[i + 1], rB);
+    // grain between the old rim (A) and the new rim (B); angle ∝ arc length × light
+    const c = K * E[i]; let n = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+    if (n) {
+      let es = 0; for (let b = 0; b < BANDS; b++) { es += energy(F, i, b); cumE[b] = es; }
+      const eAvg = es / BANDS, j = (fE[i] + fE[i + 1]) / 2 * P.rough, t = i / N, R2 = TAU / NA;
+      let acc = 0;
+      for (let q = 0; q < NA; q++) {
+        const r0 = (rA[q] + rB[q]) / 2, r1 = (rA[q + 1] + rB[q + 1]) / 2, th = (q + 0.5) * R2;
+        acc += Math.hypot(r1 - r0, (r0 + r1) / 2 * R2) * Math.max(0, 1 + L * Math.cos(th - shadowAng)) ** (1 + L); cdf[q] = acc;
+      }
+      while (n-- > 0) {
+        const f = rng(), pk = rng() * acc; let lo = 0, hi = NA - 1;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < pk) lo = m + 1; else hi = m; }
+        const cl = lo ? cdf[lo - 1] : 0, fa = (pk - cl) / (cdf[lo] - cl || 1), th = (lo + fa) * R2;
+        const ra = rA[lo] + fa * (rA[lo + 1] - rA[lo]), rb = rB[lo] + fa * (rB[lo + 1] - rB[lo]);
+        const ct = Math.cos(th), st = Math.sin(th), lit = Math.max(0, -(ct * cS + st * sS));
+        const r = ra + f * (rb - ra) + (rng() + rng() - 1) * R * (0.012 * P.fsSoft * (1 + 2 * L * lit) + 0.02 * j);
+        const pick = rng() * es; let b = 0, bh = BANDS - 1;
+        while (b < bh) { const m = (b + bh) >> 1; if (cumE[m] < pick) b = m + 1; else bh = m; }
+        const e = cumE[b] - (b ? cumE[b - 1] : 0);
+        const g = clamp(0.3 + 0.55 * (0.5 + 0.5 * L * (ct * cS + st * sS)) + 0.3 * (e - eAvg), 0, 1);
+        pushDot(dots, cx + ct * r, cy + st * r, 0.0011 * P.dot * (0.5 + rng()), t, g);
+      }
+    }
+    rA.set(rB);
+  }
+}
+
+// ================================================================ 3D STIPPLE RENDERER (Shell, Forms)
+// meshes: [{ rows, cols, X, Y, Z: Float32Array(rows·(cols+1)) in camera space (x right, y down, z toward the
+//   viewer; the last column repeats the first), T: Float32Array(rows) time 0..1 of each row,
+//   CX, CY, CZ: Float32Array(rows) a point inside the surface for each row (orients the normals) }]
+// opt: { persp: camera distance (0 = orthographic), light: contrast 0..1, ao: crevice shadow, margin, growth }
+// 1. normals  2. perspective + fit to the sheet  3. depth buffer (+ blur → crevice shadow)  4. stipple: per surface
+// cell, light and crevice shadow set how many points it keeps (dense in shadow, sparse in light); a point is
+// kept only if nothing nearer covers it.
+function render3D(F, rng, meshes, budget, dots, opt) {
+  // 1. normals (pointing out of the surface)
+  for (const m of meshes) {
+    const { rows, cols, X, Y, Z, CX, CY, CZ } = m, PW = cols + 1, NV = rows * PW;
+    const NX = m.NX = new Float32Array(NV), NY = m.NY = new Float32Array(NV), NZ = m.NZ = new Float32Array(NV);
+    for (let i = 0; i < rows; i++) for (let j = 0; j <= cols; j++) {
+      const v = i * PW + j, ia = Math.max(0, i - 1) * PW, ib = Math.min(rows - 1, i + 1) * PW;
+      const ja = j === 0 ? cols - 1 : j - 1, jb = j === cols ? 1 : j + 1, r = i * PW;
+      const ax = X[ib + j] - X[ia + j], ay = Y[ib + j] - Y[ia + j], az = Z[ib + j] - Z[ia + j];
+      const bx = X[r + jb] - X[r + ja], by = Y[r + jb] - Y[r + ja], bz = Z[r + jb] - Z[r + ja];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const l = Math.hypot(nx, ny, nz); if (!l) continue; nx /= l; ny /= l; nz /= l;
+      if (nx * (X[v] - CX[i]) + ny * (Y[v] - CY[i]) + nz * (Z[v] - CZ[i]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      NX[v] = nx; NY[v] = ny; NZ[v] = nz;
+    }
+    // rows that collapse to a point (the poles of a closed body) have no normal: average the neighbouring row's
+    for (const [i, nb] of [[0, 1], [rows - 1, rows - 2]]) {
+      let sx = 0, sy = 0, sz = 0, z = true;
+      for (let j = 0; j <= cols; j++) { const v = i * PW + j; if (NX[v] || NY[v] || NZ[v]) z = false; }
+      if (!z || rows < 2) continue;
+      for (let j = 0; j < cols; j++) { const v = nb * PW + j; sx += NX[v]; sy += NY[v]; sz += NZ[v]; }
+      const l = Math.hypot(sx, sy, sz) || 1;
+      for (let j = 0; j <= cols; j++) { const v = i * PW + j; NX[v] = sx / l; NY[v] = sy / l; NZ[v] = sz / l; }
+    }
+  }
+  // 2. perspective (camera at z = persp, looking down −z), then fit into the sheet (Growth > 1 lets it bleed)
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const m of meshes) {
+    const n = m.X.length, SX = m.SX = new Float32Array(n), SY = m.SY = new Float32Array(n), SZ = m.SZ = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      const k = opt.persp > 0 ? opt.persp / Math.max(opt.persp * 0.05, opt.persp - m.Z[v]) : 1;
+      SX[v] = m.X[v] * k; SY[v] = m.Y[v] * k; SZ[v] = m.Z[v] * k;
+      if (SX[v] < x0) x0 = SX[v]; if (SX[v] > x1) x1 = SX[v]; if (SY[v] < y0) y0 = SY[v]; if (SY[v] > y1) y1 = SY[v];
+    }
+  }
+  const M = opt.margin, sc = Math.min((1 - 2 * M) / (x1 - x0 || 1), (AR - 2 * M) / (y1 - y0 || 1)) * opt.growth;
+  const ox = 0.5 - (x0 + x1) / 2 * sc, oy = AR / 2 - (y0 + y1) / 2 * sc;
+  for (const m of meshes) for (let v = 0; v < m.SX.length; v++) { m.SX[v] = ox + m.SX[v] * sc; m.SY[v] = oy + m.SY[v] * sc; m.SZ[v] *= sc; }
+  // 3. depth buffer (nearest surface wins) + its blur for the crevice shadow
+  const ZW = 500, ZH = Math.round(ZW * AR), zb = new Float32Array(ZW * ZH).fill(-1e9);
+  for (const m of meshes) {
+    const { SX: X, SY: Y, SZ: Z, rows, cols } = m, PW = cols + 1;
+    const tri = (a, b, c) => {
+      const ax = X[a] * ZW, ay = Y[a] / AR * ZH, bx = X[b] * ZW, by = Y[b] / AR * ZH, cx = X[c] * ZW, cy = Y[c] / AR * ZH;
+      const ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(ar) < 1e-9) return;
+      const gx0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), gx1 = Math.min(ZW - 1, Math.ceil(Math.max(ax, bx, cx)));
+      const gy0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), gy1 = Math.min(ZH - 1, Math.ceil(Math.max(ay, by, cy)));
+      for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+        const px = gx + 0.5, py = gy + 0.5;
+        const w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / ar, w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / ar, w2 = 1 - w0 - w1;
+        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
+        const z = w0 * Z[a] + w1 * Z[b] + w2 * Z[c], q = gy * ZW + gx; if (z > zb[q]) zb[q] = z;
+      }
+    };
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < cols; j++) { const v = i * PW + j; tri(v, v + PW, v + 1); tri(v + 1, v + PW, v + PW + 1); }
+  }
+  let zMin = 1e9; for (let q = 0; q < zb.length; q++) if (zb[q] > -1e8 && zb[q] < zMin) zMin = zb[q];
+  let zbl = Float32Array.from(zb, z => z > -1e8 ? z : zMin);
+  for (let pass = 0; pass < 2; pass++) {                                // two box passes ≈ gaussian, radius 8 px
+    const r = 8, tmp = new Float32Array(zbl.length), out = new Float32Array(zbl.length);
+    for (let y = 0; y < ZH; y++) { let s = 0, n = 0; const o = y * ZW;
+      for (let x = -r; x < ZW + r; x++) { if (x + r < ZW) { s += zbl[o + x + r]; n++; } if (x - r - 1 >= 0) { s -= zbl[o + x - r - 1]; n--; } if (x >= 0 && x < ZW) tmp[o + x] = s / n; } }
+    for (let x = 0; x < ZW; x++) { let s = 0, n = 0;
+      for (let y = -r; y < ZH + r; y++) { if (y + r < ZH) { s += tmp[(y + r) * ZW + x]; n++; } if (y - r - 1 >= 0) { s -= tmp[(y - r - 1) * ZW + x]; n--; } if (y >= 0 && y < ZH) out[y * ZW + x] = s / n; } }
+    zbl = out;
+  }
+  // 4. stipple
+  let lx = -0.5, ly = -0.6, lz = 0.62; { const l = Math.hypot(lx, ly, lz); lx /= l; ly /= l; lz /= l; }   // light: upper left, in front
+  const Lc = opt.light, eps = 0.006, aoS = 0.025, flat = smooth(F.flat, 5);
+  const base = opt.floor ?? 0.03, gam = opt.gamma ?? 2, soft = (opt.soft || 0) * 0.004;   // stipple: kept = base + (1 − base)·dark^gam
+  const cellArea = (m, v) => { const w = v + m.cols + 1, e = v + 1, X = m.SX, Y = m.SY, Z = m.SZ;
+    const ax = X[w] - X[v], ay = Y[w] - Y[v], az = Z[w] - Z[v], bx = X[e] - X[v], by = Y[e] - Y[v], bz = Z[e] - Z[v];
+    return Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx); };
+  let area = 0;
+  for (const m of meshes) for (let i = 0; i < m.rows - 1; i++) for (let j = 0; j < m.cols; j++) area += cellArea(m, i * (m.cols + 1) + j);
+  const dens = budget * 4.5 / (area || 1);                             // candidate points per unit of surface
+  for (const m of meshes) {
+    const { SX: X, SY: Y, SZ: Z, NX, NY, NZ, T, rows, cols } = m, PW = cols + 1;
+    for (let i = 0; i < rows - 1; i++) {
+      const t0 = T[i], t1 = T[i + 1], jit = flat[Math.min(F.N - 1, Math.floor(t0 * F.N))] * P.rough * 0.003;
+      for (let j = 0; j < cols; j++) {
+        const v00 = i * PW + j, v10 = v00 + PW, v01 = v00 + 1, v11 = v10 + 1;
+        let nx = NX[v00] + NX[v10] + NX[v01] + NX[v11], ny = NY[v00] + NY[v10] + NY[v01] + NY[v11], nz = NZ[v00] + NZ[v10] + NZ[v01] + NZ[v11];
+        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        let inner = false; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; inner = true; }   // seeing an inside: in shadow
+        const lam = Math.max(0, nx * lx + ny * ly + nz * lz) * (inner ? 0.45 : 1);
+        // crevice shadow at the 4 corners (interpolated per point below → smooth, no cell blocks)
+        const aoAt = v => { const gx = clamp(Math.floor(X[v] * ZW), 0, ZW - 1), gy = clamp(Math.floor(Y[v] / AR * ZH), 0, ZH - 1);
+          return clamp((zbl[gy * ZW + gx] - Z[v]) / aoS, 0, 1) * opt.ao; };
+        const a00 = aoAt(v00), a10 = aoAt(v10), a01 = aoAt(v01), a11 = aoAt(v11), aMax = Math.max(a00, a10, a01, a11);
+        const dark0 = (1 - Lc) * 0.5 + Lc * (1 - lam), acc = d => base + (1 - base) * d ** gam;
+        const accMax = acc(1 - (1 - dark0) * Math.max(0, 1 - aMax));
+        const c = cellArea(m, v00) * dens * accMax; let k = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
+        while (k-- > 0) {
+          const fu = rng(), fv = rng(), w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
+          const dark = 1 - (1 - dark0) * Math.max(0, 1 - (a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11));
+          if (accMax > 0 && rng() * accMax > acc(dark)) continue;
+          const grey = 0.35 + 0.65 * dark;
+          const x = X[v00] * w00 + X[v10] * w10 + X[v01] * w01 + X[v11] * w11, y = Y[v00] * w00 + Y[v10] * w10 + Y[v01] * w01 + Y[v11] * w11;
+          const gx = Math.floor(x * ZW), gy = Math.floor(y / AR * ZH); if (gx < 0 || gy < 0 || gx >= ZW || gy >= ZH) continue;
+          const z = Z[v00] * w00 + Z[v10] * w10 + Z[v01] * w01 + Z[v11] * w11;
+          if (z < zb[gy * ZW + gx] - eps) continue;                          // hidden behind a nearer part
+          const sj = soft ? (rng() + rng() + rng() - 1.5) * soft : 0, sk = soft ? (rng() + rng() + rng() - 1.5) * soft : 0;
+          pushDot(dots, x + (rng() - 0.5) * jit + sj, y + (rng() - 0.5) * jit + sk, 0.0011 * P.dot * (0.5 + rng()), t0 + fu * (t1 - t0), grey);
+        }
+      }
+    }
+  }
+}
+
+// --- Organism 5: SHELL / HORN — a 3D form travelling through space.
+// Raup's shell-coiling model: a cross-section (the aperture) sweeps along a logarithmic spiral, growing by a
+// constant factor every turn (Expansion), held away from the coiling axis (Clear centre) and moving along the
+// axis (Travel: 0 = flat coil like an ammonite, more = a horn rising toward you). The voice is the time along the
+// tube: the first sound is the tip in the middle, the last sound the open mouth. Loudness swells the tube, the
+// melody lifts and dips it through space, syllables leave fine growth lines and pauses stronger ridges, Chaos
+// twists soft lobes along it. Rendered in 3D: tilted camera, stipple grain that is dense in shadow and sparse in
+// light, a depth buffer so near parts hide far parts, and a crevice shadow where the coil presses on itself.
+function simShell(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2;
+  const feat = bodyFeatures(F, rng), { E, pE } = feat;
+  let tot = 0; for (let i = 0; i < N; i++) tot += E[i]; if (!(tot > 0)) return;
+  const cum = new Float32Array(N + 1); for (let i = 0; i < N; i++) cum[i + 1] = cum[i] + E[i] / tot;
+  const lE = new Float32Array(N + 1); let lMean = 0, lN = 0;          // loudness, smoothed over the voiced frames
+  for (let i = 0, l = 0.5; i < N; i++) { if (E[i] > 0) { l += (F.loud[i] - l) * 0.05; lMean += l; lN++; } lE[i + 1] = l; }
+  lMean = lN ? lMean / lN : 0.5;
+  // growth lines: syllables (fine) and pauses (stronger), as positions on the growth clock
+  const ridges = [];
+  for (let i = 0, last = -1, done = true; i < N; i++) {
+    if (E[i] > 0) { if (F.onset[i]) ridges.push(cum[i], 0.03); last = i; done = false; }
+    else if (!done && i - last > 12) { ridges.push(cum[i], 0.09); done = true; }
+  }
+  const frameAt = u => { let lo = 0, hi = N - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cum[m] <= u) lo = m; else hi = m - 1; }
+    const d = cum[lo + 1] - cum[lo]; return lo + (d > 0 ? clamp((u - cum[lo]) / d, 0, 1) : 0); };
+  const at = (arr, fi) => { const i = Math.floor(fi), f = fi - i; return arr[i] + f * (arr[Math.min(N, i + 1)] - arr[i]); };
+
+  // 1. the tube as a grid: TN steps along the growth × PN around the cross-section (camera space)
+  const TN = 720, PN = 72, PW = PN + 1, NV = TN * PW;
+  const W = P.shExpand * (0.85 + 0.3 * rng()), turns = P.shTurns, ka = (1 - P.shOpen) / (1 + P.shOpen);   // Variation nudges the coil and the view
+  const th0 = rng() * TAU + P.shRot * Math.PI / 180, tilt = clamp(P.shTilt + (rng() - 0.5) * 16, 0, 89) * Math.PI / 180, cT = Math.cos(tilt), sT = Math.sin(tilt);
+  const harm = [2, 3, 5].map(h => ({ h, amp: (0.5 + rng()) / Math.sqrt(h), ph: rng() * TAU, w: (rng() - 0.5) * 2 }));
+  const X = new Float32Array(NV), Y = new Float32Array(NV), Z = new Float32Array(NV), T = new Float32Array(TN);
+  const CX = new Float32Array(TN), CY = new Float32Array(TN), CZ = new Float32Array(TN);
+  for (let i = 0; i < TN; i++) {
+    const u = i / (TN - 1), th = TAU * turns * u, g = W ** (th / TAU), fi = frameAt(u);
+    T[i] = fi / N;
+    const a0 = ka * g * (1 + 0.5 * P.weight * (at(lE, fi) - lMean));
+    const zc = P.shTravel * g + at(pE, fi) * P.pitchAmp * 0.6 * ka * g;
+    let rib = 0; for (let m = 0; m < ridges.length; m += 2) { const d = (u - ridges[m]) / 0.007; if (d > -4 && d < 4) rib += ridges[m + 1] * P.shRibs * Math.exp(-d * d); }
+    const ca = Math.cos(th + th0), sa = Math.sin(th + th0);
+    CX[i] = g * ca; CY[i] = g * sa * cT - zc * sT; CZ[i] = g * sa * sT + zc * cT;
+    for (let j = 0; j <= PN; j++) {
+      const ph = j / PN * TAU;
+      let s = 1 + rib; for (const h of harm) s += 0.1 * P.chaos * h.amp * Math.cos(h.h * ph + h.ph + h.w * TAU * u);
+      const a = a0 * s, rr = g + a * Math.cos(ph), z = zc + a * Math.sin(ph), x = rr * ca, y = rr * sa, v = i * PW + j;
+      X[v] = x; Y[v] = y * cT - z * sT; Z[v] = y * sT + z * cT;      // tilt the camera around the x axis
+    }
+  }
+  render3D(F, rng, [{ rows: TN, cols: PN, X, Y, Z, T, CX, CY, CZ }], budget, dots,
+    { persp: 0, light: P.shLight, ao: P.shAO, margin: 0.1, growth: P.growth, floor: 0.03, gamma: 2, soft: 0 });
+}
+
+// --- Organism 6: FORMS — abstract soft 3D bodies travelling away through space.
+// Each phrase becomes a thick, soft, rounded body: a superellipsoid "pillow" (|x|^(2/e) + … = 1, flattened in depth,
+// with a rounded rim), tilted so its top faces the light. The first phrase is nearest; every next phrase travels
+// further away into space (perspective) and tucks in behind the one before. Loud = bigger, bright voice = flatter,
+// noisy = lumpier outline, melody turns the path, Chaos deforms. Lit 3D stipple (see render3D): lit tops sparse,
+// side walls in shadow dense, crevice shadow where a body sits in front of another.
+function simForms(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, TAU = Math.PI * 2;
+  // 1. bodies = phrases (pauses shorter than gapMax are bridged); long phrases are cut into pieces
+  const gapMax = Math.round(6 + (1 - P.scatter) ** 2 * 100), maxLen = Math.round(60 + (1 - P.scatter) * 200), runs = [];
+  for (let i = 0, s0 = -1, gap = 0; i <= N; i++) {
+    const sil = i === N || F.silent[i];
+    if (!sil) { if (s0 < 0) s0 = i; gap = 0; if (i - s0 >= maxLen) { runs.push([s0, i]); s0 = i; } }
+    else if (s0 >= 0 && (++gap > gapMax || i === N)) {
+      const e = i - gap + 1;
+      if (e - s0 >= 6 || !runs.length) runs.push([s0, e]); else runs[runs.length - 1][1] = e;
+      s0 = -1; gap = 0;
+    }
+  }
+  const feat = bodyFeatures(F, rng), { E, pE, bE, fE } = feat;
+  let parts = runs.map(([a, b]) => { let e = 0, p = 0, br = 0, fl = 0;
+    for (let i = a; i < b; i++) { e += E[i]; p += pE[i] * E[i]; br += bE[i] * E[i]; fl += fE[i] * E[i]; }
+    return { a, b, e, p: e ? p / e : 0, br: e ? br / e : 0.5, fl: e ? fl / e : 0 }; }).filter(q => q.e > 0);
+  while (parts.length > 12) {                                           // at most 12 bodies: merge the weakest neighbours
+    let best = 0; for (let k = 1; k < parts.length - 1; k++) if (parts[k].e + parts[k + 1].e < parts[best].e + parts[best + 1].e) best = k;
+    const x = parts[best], y = parts[best + 1], e = x.e + y.e;
+    parts.splice(best, 2, { a: x.a, b: y.b, e, p: (x.p * x.e + y.p * y.e) / e, br: (x.br * x.e + y.br * y.e) / e, fl: (x.fl * x.e + y.fl * y.e) / e });
+  }
+  if (!parts.length) return;
+  const eMax = Math.max(...parts.map(q => q.e));
+  // 2. bodies along a path into depth; each a superellipsoid mesh in camera space (x right, y down, z toward you)
+  const ROWS = 40, COLS = 96, PW = COLS + 1, e1 = P.fmRound;
+  const spow = (c, e) => Math.sign(c) * Math.abs(c) ** e;
+  const meshes = []; let px = 0, py = 0, pz = 0, ang = rng() * TAU, prevR = 0, prevP = 0, extent = 0;
+  parts.forEach((q, k) => {
+    const R = (q.e / eMax) ** 0.4, th = R * P.fmThick * (1.25 - 0.5 * q.br), ky = 0.8 + 0.35 * rng();
+    if (k) {
+      ang += (q.p - prevP) * P.pitchAmp * 1.5 + (rng() - 0.5) * 0.7;      // the melody turns the path
+      const s = P.fmSpread; let dx = Math.cos(ang) * s, dy = Math.sin(ang) * s, dz = -(1 - s) - 0.12;
+      const l = Math.hypot(dx, dy, dz), step = (prevR + R) * P.fmSpace;
+      px += dx / l * step; py += dy / l * step; pz += dz / l * step; extent += step;
+    }
+    prevR = R; prevP = q.p;
+    // orientation: spin ψ about the body's own axis, lean the top by θ, aim the lean at β (≈ toward the light, upper left)
+    const psi = rng() * TAU, tl = clamp(P.fmTilt + (rng() - 0.5) * 24, 0, 89) * Math.PI / 180, be = (225 + (rng() - 0.5) * 60) * Math.PI / 180;
+    const cps = Math.cos(psi), sps = Math.sin(psi), ct = Math.cos(tl), st = Math.sin(tl), cb = Math.cos(be), sb = Math.sin(be);
+    const lob = 0.1 * P.chaos * (0.6 + q.fl), harm = [2, 3].map(h => ({ h, amp: (0.5 + rng()) / h, ph: rng() * TAU }));
+    const wedge = 0.25 * P.chaos * rng(), wph = rng() * TAU;
+    const X = new Float32Array(ROWS * PW), Y = new Float32Array(ROWS * PW), Z = new Float32Array(ROWS * PW), T = new Float32Array(ROWS);
+    const CX = new Float32Array(ROWS).fill(px), CY = new Float32Array(ROWS).fill(py), CZ = new Float32Array(ROWS).fill(pz);
+    for (let r = 0; r < ROWS; r++) {
+      const v = Math.PI / 2 - Math.PI * r / (ROWS - 1), cv = spow(Math.cos(v), e1), sv = spow(Math.sin(v), e1);
+      T[r] = (q.a + (q.b - q.a) * r / (ROWS - 1)) / N;                     // each body is drawn top to bottom while its phrase sounds
+      for (let c = 0; c <= COLS; c++) {
+        const u = c / COLS * TAU; let m = 1; for (const h of harm) m += lob * h.amp * Math.cos(h.h * u + h.ph);
+        let x = R * cv * Math.cos(u) * m, y = R * ky * cv * Math.sin(u) * m, z = th * sv * (1 + wedge * Math.cos(u - wph));
+        let x1 = x * cps - y * sps, y1 = x * sps + y * cps;                // spin
+        const x2 = x1 * ct + z * st, z2 = -x1 * st + z * ct;                // lean
+        const x3 = x2 * cb - y1 * sb, y3 = x2 * sb + y1 * cb;              // aim the lean
+        const o = r * PW + c; X[o] = px + x3; Y[o] = py + y3; Z[o] = pz + z2;
+      }
+    }
+    meshes.push({ rows: ROWS, cols: COLS, X, Y, Z, T, CX, CY, CZ });
+  });
+  const persp = (1 + extent) * (1.3 + 6 * (1 - P.fmPersp));             // camera distance: small = strong perspective
+  render3D(F, rng, meshes, budget, dots, { persp, light: P.fmLight, ao: P.fmAO, margin: 0.08, growth: P.growth, floor: 0.1, gamma: 1.5, soft: P.fmSoft });
+}
+
+// --- Organism 7: CHLADNI — sand on a vibrating plate, as in Ernst Chladni's experiments (1787).
+// Physics, not the usual cos·cos shortcut:
+//  · Plate: thin plate with FREE edges (Kirchhoff plate theory). Its vibration modes are found with the Rayleigh–Ritz
+//    method using products of free–free beam functions (Ritz 1909 — the first correct explanation of Chladni's figures).
+//    Checked against Leissa (1969) for a free square plate: λ = 13.47, 19.6, 24.3, 34.8, 61.1 … (here within 0.5 %).
+//    Poisson's ratio comes from the material.
+//  · Drive: the plate is excited at the centre (a shaker, as on a lab Chladni plate), at an edge (Chladni's violin bow) or
+//    at a corner; a mode is only excited in proportion to how much it moves at that point.
+//  · The voice: every mode is a resonator (frequency fₖ = plate fundamental × λₖ/λ₁, sharpness Q) driven by the voice's
+//    spectrum — the harmonics of the voice light up the modes they hit.
+//  · Sand: grains hop where the plate moves (only where it moves hard enough to lift them — the "lift threshold", plate
+//    acceleration > g), so they wander off the moving parts and settle on the nodal lines, where the plate stands still.
+//    Grains that hop off a free edge fall off. Fine powder (lycopodium) instead gathers at the antinodes (Faraday 1831,
+//    air currents) — an option.
+const BEAM_ROOTS = [4.730040745, 7.853204624, 10.995607838, 14.137165491, 17.278759657, 20.420352245, 23.561944902, 26.703537555, 29.845130209, 32.986722863, 36.128315516, 39.269908170];
+function beamFn(n, x) {                                 // free–free beam function n and its two derivatives at x ∈ [0,1]
+  if (n === 0) return [1, 0, 0];
+  if (n === 1) return [Math.sqrt(3) * (2 * x - 1), 2 * Math.sqrt(3), 0];
+  const b = BEAM_ROOTS[n - 2], sb = Math.sin(b), cb = Math.cos(b), eb = Math.exp(-b);
+  const den = (1 - eb * eb) / 2 - sb * eb, sig = ((1 + eb * eb) / 2 - cb * eb) / den;   // written to avoid cancellation
+  const ep = (cb - sb - eb) * Math.exp(b * (x - 1)) / den, em = Math.exp(-b * x) * (1 + sig), c = Math.cos(b * x), s = Math.sin(b * x);
+  return [c - sig * s + (em + ep) / 2, b * (-s - sig * c + (-em + ep) / 2), b * b * (-c + sig * s + (em + ep) / 2)];
+}
+function jacobiEig(A, n) {                              // symmetric eigen-decomposition (cyclic Jacobi)
+  const a = Float64Array.from(A), v = new Float64Array(n * n); for (let i = 0; i < n; i++) v[i * n + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p * n + q] ** 2;
+    if (off < 1e-18) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p * n + q]; if (Math.abs(apq) < 1e-14) continue;
+      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const x = a[k * n + p], y = a[k * n + q]; a[k * n + p] = c * x - s * y; a[k * n + q] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = a[p * n + k], y = a[q * n + k]; a[p * n + k] = c * x - s * y; a[q * n + k] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = v[k * n + p], y = v[k * n + q]; v[k * n + p] = c * x - s * y; v[k * n + q] = s * x + c * y; }
+    }
+  }
+  return { val: Array.from({ length: n }, (_, i) => a[i * n + i]), vec: v };
+}
+// plate 1 × asp (asp = height / width); returns the elastic modes sampled on a GX × GY grid (cached)
+const plateCache = {};
+function chladniPlate(asp, nu) {
+  const key = asp.toFixed(4) + '|' + nu; if (plateCache[key]) return plateCache[key];
+  const NB = 12, S = 3000, h = 1 / S, n = NB * NB, X = [];
+  for (let i = 0; i < NB; i++) { const f = new Float64Array(S + 1), d1 = new Float64Array(S + 1), d2 = new Float64Array(S + 1);
+    for (let k = 0; k <= S; k++) { const r = beamFn(i, k * h); f[k] = r[0]; d1[k] = r[1]; d2[k] = r[2]; }
+    let nr = 0; for (let k = 0; k <= S; k++) nr += f[k] * f[k] * (k === 0 || k === S ? 0.5 : 1) * h; nr = Math.sqrt(nr);
+    for (let k = 0; k <= S; k++) { f[k] /= nr; d1[k] /= nr; d2[k] /= nr; } X.push([f, d1, d2]); }
+  const I = (u, w) => { let s = 0; for (let k = 0; k <= S; k++) s += u[k] * w[k] * (k === 0 || k === S ? 0.5 : 1); return s * h; };
+  const M = (a, b2) => Array.from({ length: NB }, (_, i) => Array.from({ length: NB }, (_, k) => I(X[i][a], X[k][b2])));
+  const I00 = M(0, 0), I11 = M(1, 1), I22 = M(2, 2), I02 = M(0, 2), b = asp, K = new Float64Array(n * n);
+  for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) for (let k = 0; k < NB; k++) for (let l = 0; l < NB; l++)   // bending energy
+    K[(i * NB + j) * n + k * NB + l] = I22[i][k] * I00[j][l] + I00[i][k] * I22[j][l] / b ** 4
+      + nu * (I02[i][k] * I02[l][j] + I02[k][i] * I02[j][l]) / b ** 2 + 2 * (1 - nu) * I11[i][k] * I11[j][l] / b ** 2;
+  const { val, vec } = jacobiEig(K, n);
+  const order = val.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]).slice(3, 3 + 90);   // drop the 3 rigid-body modes
+  const GX = 112, GY = Math.round(GX * asp), bx = [], by = [];
+  for (let i = 0; i < NB; i++) { bx.push(Float64Array.from({ length: GX }, (_, g) => beamFn(i, (g + 0.5) / GX)[0]));
+    by.push(Float64Array.from({ length: GY }, (_, g) => beamFn(i, (g + 0.5) / GY)[0])); }
+  const nrm = i => { let s = 0; for (let k = 0; k <= S; k++) s += X[i][0][k] ** 2 * (k === 0 || k === S ? 0.5 : 1); return Math.sqrt(s * h); };
+  const scale = Array.from({ length: NB }, (_, i) => 1 / nrm(i));
+  const modes = order.map(([v, col]) => {
+    const shape = new Float32Array(GX * GY), T = new Float64Array(NB * GY);
+    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) { const c = vec[(i * NB + j) * n + col] * scale[i] * scale[j]; if (!c) continue;
+      for (let g = 0; g < GY; g++) T[i * GY + g] += c * by[j][g]; }
+    let mx = 0;
+    for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) { let s2 = 0; for (let i = 0; i < NB; i++) s2 += bx[i][gx] * T[i * GY + gy];
+      shape[gy * GX + gx] = s2; mx = Math.max(mx, Math.abs(s2)); }
+    for (let q = 0; q < shape.length; q++) shape[q] /= mx;                 // shapes scaled to ±1; × mx = mass-normalised
+    return { lam: Math.sqrt(Math.max(0, v)), shape, mx };
+  });
+  return (plateCache[key] = { asp, GX, GY, modes });
+}
+let chladniPlay = null;                                                   // sand positions over time, for playback (see getDots)
+const MATERIALS = { brass: 0.34, steel: 0.29, aluminium: 0.33, glass: 0.22 };
+// Driven at point x_d, the plate's response to a tone near frequency f is w(x) = Σₖ Hₖ(f) φₖ(x_d) φₖ(x). Modes with the
+// same frequency (the symmetric pairs of a square plate) respond together, in phase: they act as ONE resonance with the
+// shape ψ(x) = Σ φₖ(x_d) φₖ(x) (mass-normalised φ). That combination is what fixes the figure you actually see.
+function chladniGroups(plate, dp) {
+  const key = dp.join(); plate.groups = plate.groups || {}; if (plate.groups[key]) return plate.groups[key];
+  const { GX, GY, modes } = plate, G = GX * GY, asp = plate.asp, out = [];
+  const at = (sh, u, v) => { const gx = clamp(u * GX - 0.5, 0, GX - 1.001), gy = clamp(v / asp * GY - 0.5, 0, GY - 1.001), x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, o = y0 * GX + x0;
+    return (sh[o] * (1 - fx) + sh[o + 1] * fx) * (1 - fy) + (sh[o + GX] * (1 - fx) + sh[o + GX + 1] * fx) * fy; };
+  for (let k = 0; k < modes.length;) {
+    let j = k + 1; while (j < modes.length && (modes[j].lam - modes[k].lam) / modes[k].lam < 0.004) j++;
+    const psi = new Float32Array(G); let lam = 0;
+    for (let m = k; m < j; m++) { const md = modes[m], c = at(md.shape, dp[0], dp[1] * asp) * md.mx * md.mx; lam += md.lam / (j - k);
+      for (let q = 0; q < G; q++) psi[q] += c * md.shape[q]; }
+    let mx = 0; for (let q = 0; q < G; q++) mx = Math.max(mx, Math.abs(psi[q]));
+    out.push({ lam, psi, psi2: psi.map(v => v * v), mx, n: j - k }); k = j;
+  }
+  const top = Math.max(...out.map(g => g.mx));
+  return (plate.groups[key] = out.filter(g => g.mx > top * 0.02));       // resonances the drive point can't excite are silent
+}
+function simChladni(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, HB = WIN / 2, bin = SR / WIN, DT = 1 / FPS;
+  const asp = P.chPlate === 'poster' ? AR : 1, plate = chladniPlate(asp, MATERIALS[P.chMaterial] ?? 0.3), { GX, GY } = plate, G = GX * GY;
+  const dp = P.chDrive === 'edge' ? [0.5, 0.015] : P.chDrive === 'corner' ? [0.015, 0.015] : [0.5, 0.5];
+  const groups = chladniGroups(plate, dp), NG = groups.length;
+  // 1. how strongly the voice excites each resonance, frame by frame. Resonance g rings at f = f₁·λ/λ₁ (f₁ = the plate's
+  //    lowest mode) with half-power bandwidth f/Q. Voiced frames are a harmonic series (h·f0, the measured pitch);
+  //    unvoiced frames are noise (power density at f). At resonance the plate's ACCELERATION — what throws the sand —
+  //    is ∝ force·Q, the same at every frequency.
+  const f1 = P.chF1, lam1 = plate.modes[0].lam, Q = P.chQ, fk = groups.map(g => f1 * g.lam / lam1), bwk = fk.map(f => f / (2 * Q));
+  const exKey = [asp, P.chMaterial, dp.join(), f1, Q].join('|'), cached = F._chex && F._chex.key === exKey;
+  const ex = cached ? F._chex.ex : new Float32Array(N * NG), magAt = (o, f) => { const j = Math.floor(f / bin); if (j < 1 || j >= HB - 1) return 0;
+    return Math.max(F.mag[o + j - 1], F.mag[o + j], F.mag[o + j + 1]); };
+  if (!cached) F._chex = { key: exKey, ex };                              // the excitation doesn't depend on the sand settings
+  for (let i = 0; i < N && !cached; i++) {
+    if (F.silent[i]) continue; const o = i * HB, f0 = F.hz[i];
+    for (let k = 0; k < NG; k++) {
+      if (fk[k] > 7600) continue; let e = 0;
+      if (f0 > 0) { const h0 = Math.max(1, Math.floor((fk[k] - 6 * bwk[k]) / f0)), h1 = Math.ceil((fk[k] + 6 * bwk[k]) / f0);
+        for (let h = h0; h <= h1; h++) { const d = (h * f0 - fk[k]) / bwk[k], m = magAt(o, h * f0); e += m * m / (1 + d * d); } }
+      else { const m = F.mag[o + Math.round(fk[k] / bin)]; e = m * m * Math.min(1, Math.PI * bwk[k] / bin); }
+      ex[i * NG + k] = e;
+    }
+  }
+  // 2. the plate's motion: each resonance rings down with energy time constant τ = Q / (2π f), so it keeps shaking the sand
+  //    a moment after its note stops; resonances at different frequencies add in energy: A(x) = √Σ E_g ψ_g(x)².
+  const maxRes = Math.max(1, Math.round(P.chRes)), live = P.chMemory === 'live', E = new Float32Array(NG), dec = fk.map(f => Math.exp(-DT * 2 * Math.PI * f / Q));
+  const FS = 2, FX = GX * FS, FY = GY * FS, fine = new Float32Array(FX * FY), field = new Float32Array(G), act = [];
+  const dirX = new Float32Array(G), dirY = new Float32Array(G);
+  const ux0 = new Int32Array(FX), ufx = new Float32Array(FX), uy0 = new Int32Array(FY), ufy = new Float32Array(FY);   // 2× finer grid, for fast lookups
+  for (let x = 0; x < FX; x++) { const g = clamp((x + 0.5) / FS - 0.5, 0, GX - 1.001); ux0[x] = Math.floor(g); ufx[x] = g - ux0[x]; }
+  for (let y = 0; y < FY; y++) { const g = clamp((y + 0.5) / FS - 0.5, 0, GY - 1.001); uy0[y] = Math.floor(g); ufy[y] = g - uy0[y]; }
+  const build = w => { act.length = 0; let wmax = 0; for (let k = 0; k < NG; k++) if (w[k] > wmax) wmax = w[k];
+    for (let k = 0; k < NG; k++) if (w[k] > wmax * 2e-3) act.push(k);
+    act.sort((x, y) => w[y] - w[x]); if (act.length > maxRes) act.length = maxRes;
+    field.fill(0); for (const k of act) { const ps = groups[k].psi2, c = w[k]; for (let q = 0; q < G; q++) field[q] += c * ps[q]; }
+    let mx = 0; for (let q = 0; q < G; q++) { const v = Math.sqrt(field[q]); field[q] = v; if (v > mx) mx = v; }
+    for (let y = 0; y < FY; y++) { const fy = ufy[y], r = uy0[y] * GX, o2 = y * FX;
+      for (let x = 0; x < FX; x++) { const fx = ufx[x], o = r + ux0[x];
+        fine[o2 + x] = (field[o] + (field[o + 1] - field[o]) * fx) * (1 - fy) + (field[o + GX] + (field[o + GX + 1] - field[o + GX]) * fx) * fy; } }
+    for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) { const q = y * GX + x;      // unit slope of the motion (coarse grid)
+      const a = field[q + (x < GX - 1 ? 1 : 0)] - field[q - (x > 0 ? 1 : 0)], b = field[q + (y < GY - 1 ? GX : 0)] - field[q - (y > 0 ? GX : 0)], l2 = a * a + b * b;
+      const inv = l2 > 0 ? 1 / Math.sqrt(l2) : 0; dirX[q] = a * inv; dirY[q] = b * inv; }
+    return mx; };
+  // the loud moments of the clip set the scale: Volume = how many times gravity the plate's peak acceleration reaches then
+  const peaks = []; { const Es = new Float32Array(NG);
+    for (let i = 0; i < N; i++) { let pk = 0, mx = 0; for (let k = 0; k < NG; k++) { Es[k] = Es[k] * dec[k] + ex[i * NG + k] * (1 - dec[k]); pk += Es[k] * groups[k].mx ** 2; }
+      if (pk > 0) peaks.push(Math.sqrt(pk)); } }
+  const avg = new Float32Array(NG); if (!live) for (let i = 0; i < N; i++) for (let k = 0; k < NG; k++) avg[k] += ex[i * NG + k] / N;
+  const ref = live ? (percentile(peaks, 0.85) || 1) : build(avg) || 1;
+  const lvl = new Float32Array(N); { for (let i = 0; i < N; i++) { let e = 0; for (let k = 0; k < NG; k++) e += ex[i * NG + k]; lvl[i] = Math.sqrt(e); }
+    const r = percentile(Array.from(lvl).filter(x => x > 0), 0.85) || 1; for (let i = 0; i < N; i++) lvl[i] = Math.min(1.5, lvl[i] / r); }
+  // 3. sand: a grain is thrown where the plate's acceleration beats gravity, hops a random distance that grows with how hard
+  //    it is thrown, and comes to rest where the plate stands still — the nodal lines. Grains that hop past a free edge
+  //    fall off. Fine powder instead drifts toward the antinodes (Faraday's air currents).
+  const np = Math.round(clamp(P.chSand * 1000, 2000, 250000)), px = new Float32Array(np), py = new Float32Array(np);
+  const alive = new Uint8Array(np).fill(1), stuck = new Uint8Array(np), last = new Float32Array(np);
+  for (let k = 0; k < np; k++) { px[k] = rng(); py[k] = rng() * asp; }
+  // the plate is updated every FSTEP analysis frames (60 ms; longer clips a little less often — the sand has time enough)
+  const H = 0.008 * P.chHop, gain = P.chGain, hops = Math.max(1, Math.round(P.chHops)), powder = P.chPowder, FSTEP = Math.max(3, Math.ceil(N / 240));
+  const lastW = new Float32Array(NG); let lastSum = 0, lastN2 = 0;
+  // where the plate sits on the sheet
+  const W = Math.min(0.86, (AR - 0.22) / asp) * P.growth, Hh = W * asp, ox = 0.5 - W / 2, oy = AR / 2 - Hh / 2;
+  // long exposure: like a photograph with the shutter open for the whole recording — every figure the voice draws is kept.
+  // At each moment, sand that has just come to rest (landed in the last ~0.6 s) is recorded where it lies.
+  const longExp = P.chExposure === 'long', dur = F.durSec;
+  let nStrong = 0; for (let i = FSTEP - 1; i < N; i += FSTEP) if (lvl[i] > 0.3) nStrong++;
+  const pSnap = longExp ? clamp(budget * 0.7 / (np * Math.max(1, nStrong) * 0.08), 0, 1) : 0, fresh = 0.8 / dur;
+  const qOf = (x, y) => Math.min(FY - 1, (y / asp * FY) | 0) * FX + Math.min(FX - 1, (x * FX) | 0);
+  // a thrown grain is also kicked sideways, down the slope of the plate at lift-off — away from where it moves most
+  // (why sand finds the nodes quickly instead of only wandering); fine powder is swept the other way by air currents
+  const bias = 0.55 * P.chDrift * (powder ? -1 : 1), creep = 0.25 * P.chCreep * H;
+  for (let i = 0; i < N; i++) {
+    if (live) for (let k = 0; k < NG; k++) E[k] = E[k] * dec[k] + ex[i * NG + k] * (1 - dec[k]);
+    if (i % FSTEP !== FSTEP - 1) continue;
+    let scale;                                                           // field → "times gravity"
+    if (live) {
+      // same mix of resonances as last time (only louder / softer, e.g. a held vowel or a ring-down)? then the field keeps
+      // its shape and only scales — skip the rebuild
+      let sum = 0, dot = 0, n2 = 0; for (let k = 0; k < NG; k++) { sum += E[k]; dot += E[k] * lastW[k]; n2 += E[k] * E[k]; }
+      if (sum <= 0) continue;
+      if (lastSum > 0 && dot / Math.sqrt(n2 * lastN2) > 0.995) scale = gain / ref * Math.sqrt(sum / lastSum);
+      else { if (build(E) <= 0) continue; lastW.set(E); lastSum = sum; lastN2 = n2; scale = gain / ref; }
+    }
+    else { if (lvl[i] <= 0.02) continue; scale = gain * lvl[i] / ref; }
+    const t = (i + 1) / N;
+    for (let k = 0; k < np; k++) {
+      if (!alive[k] || stuck[k]) continue;
+      let x = px[k], y = py[k];
+      for (let s2 = 0; s2 < hops; s2++) {
+        const q = qOf(x, y), acc = fine[q] * scale, qc = ((q / FX | 0) >> 1) * GX + ((q % FX) >> 1);   // acceleration under the grain, in g
+        if (acc <= 1) {
+          if (pSnap && s2 === 0 && lvl[i] > 0.3 && acc < 0.6 && last[k] > 0 && t - last[k] > fresh * 0.25 && t - last[k] < fresh && rng() < pSnap)
+            pushDot(dots, ox + x * W, oy + y * W, 0.0011 * P.dot * (0.6 + 0.6 * rng()), t, 0.35 + 0.35 * rng());
+          // too weak to throw it, but the plate still tilts under it: the grain creeps toward the line where the plate
+          // stands still (why real Chladni lines are thinner than the quiet band)
+          if (acc > 0.02 && creep > 0) { const r = rng(), m = Math.min(1.2 / FX, creep * acc * hops) * (0.5 + r), sg = powder ? -1 : 1, j = ((r * 7.31) % 1 - 0.5) * m;
+            x -= (dirX[qc] * sg * m - dirY[qc] * j); y -= (dirY[qc] * sg * m + dirX[qc] * j); break; }
+          if (!live && lvl[i] >= 1) stuck[k] = 1;
+          break;
+        }
+        const L = H * Math.min(acc - 1, 4);
+        x += ((rng() - 0.5) * 2 - dirX[qc] * bias) * L; y += ((rng() - 0.5) * 2 - dirY[qc] * bias) * L;
+        last[k] = t;
+        if (x < 0 || x > 1 || y < 0 || y > asp) {
+          if (P.chFall) { alive[k] = 0; break; } x = clamp(x, 0, 1 - 1e-6); y = clamp(y, 0, asp - 1e-6); }
+      }
+      px[k] = x; py[k] = y;
+    }
+    if (chladniPlay) { const m = Math.min(np, 7000);                       // playback: where the sand is right now
+      for (let k = 0; k < m; k++) if (alive[k]) pushDot(chladniPlay, ox + px[k] * W, oy + py[k] * W, 0.0011 * P.dot * (0.7 + 0.5 * ((k * 0.618) % 1)), t, 0.8); }
+  }
+  // 4. the sand left on the plate at the end; a grain appears when it came to rest
+  let nAlive = 0; for (let k = 0; k < np; k++) nAlive += alive[k];
+  const per = clamp(Math.round(budget * (longExp ? 0.25 : 0.5) / Math.max(1, nAlive)), 1, 4), js = 0.0025 / Math.sqrt(P.chSand / 45);
+  for (let k = 0; k < np; k++) { if (!alive[k]) continue;
+    for (let r = 0; r < per; r++) pushDot(dots, ox + (px[k] + (rng() - 0.5) * js * (r ? 1 : 0)) * W, oy + (py[k] + (rng() - 0.5) * js * (r ? 1 : 0)) * W,
+      0.0011 * P.dot * (0.6 + 0.6 * rng()), Math.max(1e-4, last[k]), 0.6 + 0.4 * rng()); }
+  if (P.chEdge) {                                                          // the plate's edge, faint
+    const perim = 2 * (W + Hh), m = Math.round(perim * 2500);
+    for (let k = 0; k < m; k++) { let d = rng() * perim, x, y;
+      if (d < W) { x = ox + d; y = oy; } else if ((d -= W) < Hh) { x = ox + W; y = oy + d; } else if ((d -= Hh) < W) { x = ox + W - d; y = oy + Hh; } else { d -= W; x = ox; y = oy + Hh - d; }
+      pushDot(dots, x + (rng() - 0.5) * 0.0015, y + (rng() - 0.5) * 0.0015, 0.0009 * P.dot, 1e-4, 0.25); }
+  }
+}
+
+// --- SPECTROGRAM — frequency (across) over time (along), fully customisable
+const mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (10 ** (m / 2595) - 1);
+function simSpectro(F, seed, budget, dots) {
+  const rng = mulberry32(seed), NB = Math.round(P.sgBands), HB = WIN / 2, binHz = SR / WIN;
+  const fmax = P.sgFmax, fmin = Math.min(P.sgFmin, fmax - 100);
+  const fAt = u => P.sgScale === 'linear' ? fmin + u * (fmax - fmin)
+                 : P.sgScale === 'mel' ? imel(mel(fmin) + u * (mel(fmax) - mel(fmin))) : fmin * (fmax / fmin) ** u;
+  const lo = [], hi = [], tilt = [];
+  for (let b = 0; b < NB; b++) {
+    const f0 = fAt(b / NB), f1 = fAt((b + 1) / NB), a = clamp(Math.floor(f0 / binHz), 1, HB - 1);
+    lo.push(a); hi.push(clamp(Math.ceil(f1 / binHz), a + 1, HB));
+    tilt.push(P.sgTilt * Math.log2(Math.sqrt(f0 * f1) / 250));
+  }
+
+  // 1. frames → time columns (energy in dB per band)
+  const frames = []; for (let i = 0; i < F.N; i++) if (!P.sgSkipSilence || !F.silent[i]) frames.push(i);
+  if (!frames.length) return;
+  const C = clamp(Math.round(P.sgCols), 1, frames.length);
+  let G = new Float32Array(C * NB);
+  const cFrame = new Int32Array(C), cLoud = new Float32Array(C), cPitch = new Float32Array(C), cFlat = new Float32Array(C);
+  for (let c = 0; c < C; c++) {
+    const q0 = Math.floor(c * frames.length / C), q1 = Math.max(q0 + 1, Math.floor((c + 1) * frames.length / C));
+    cFrame[c] = frames[q0];
+    for (let q = q0; q < q1; q++) { const i = frames[q]; cLoud[c] += F.loud[i]; cPitch[c] += F.pitchN[i]; cFlat[c] += F.flat[i]; }
+    cLoud[c] /= q1 - q0; cPitch[c] /= q1 - q0; cFlat[c] /= q1 - q0;
+    for (let b = 0; b < NB; b++) {
+      let pw = 0, n = 0;
+      for (let q = q0; q < q1; q++) { const o = frames[q] * HB; for (let k = lo[b]; k < hi[b]; k++) { const m = F.mag[o + k]; pw += m * m; n++; } }
+      G[c * NB + b] = 10 * Math.log10(pw / n + 1e-18) + tilt[b];
+    }
+  }
+  // 2. smoothing (box blur in time and frequency)
+  const blur = (rad, alongTime) => {
+    if (rad < 1) return; const out = new Float32Array(G.length);
+    for (let c = 0; c < C; c++) for (let b = 0; b < NB; b++) {
+      let sum = 0, n = 0;
+      for (let d = -rad; d <= rad; d++) { const cc = alongTime ? c + d : c, bb = alongTime ? b : b + d;
+        if (cc >= 0 && cc < C && bb >= 0 && bb < NB) { sum += G[cc * NB + bb]; n++; } }
+      out[c * NB + b] = sum / n;
+    }
+    G = out;
+  };
+  blur(Math.round(P.sgTSmooth), true); blur(Math.round(P.sgFSmooth), false);
+  // 3. tone mapping: dB window → threshold → gamma
+  const sample = []; for (let k = 0; k < G.length; k += Math.max(1, Math.floor(G.length / 20000))) sample.push(G[k]);
+  const top = percentile(sample, 0.995), V = new Float32Array(G.length); let total = 0;
+  for (let k = 0; k < G.length; k++) {
+    let v = clamp((G[k] - (top - P.sgRange)) / P.sgRange, 0, 1);
+    v = v <= P.sgThresh ? 0 : ((v - P.sgThresh) / (1 - P.sgThresh)) ** P.sgGamma;
+    V[k] = v; total += v;
+  }
+
+  // 4. geometry: (tu = time 0..1, fu = frequency 0..1) → poster position
+  const h = (AR - 0.32) * P.sgSize, ax = P.sgMargin, aw = 1 - 2 * P.sgMargin;
+  const ay = clamp(AR / 2 - h / 2 + P.sgOffsetY * (AR - h), 0, AR - h), ah = h;
+  const rows = P.sgLayout === 'rows' ? Math.round(P.sgRows) : 1, gap = P.sgGap;
+  const Lext = P.sgRotate ? ah : aw, Aext = P.sgRotate ? aw : ah;        // along-time / across-frequency extents
+  const lane = Aext / rows, laneUse = rows > 1 ? lane * (1 - P.sgRowGap) : lane;
+  const R = Math.min(aw, ah) / 2, a0 = (P.sgStart - 90) * Math.PI / 180, sweep = P.sgSweep * Math.PI / 180;
+  const place = (tu, fu) => {
+    if (P.sgLayout === 'polar') {
+      const r = R * (P.sgInner + (1 - P.sgInner) * fu), a = a0 + tu * sweep;
+      return [0.5 + Math.cos(a) * r, ay + ah / 2 + Math.sin(a) * r];
+    }
+    const r = Math.min(rows - 1, Math.floor(tu * rows)), u = tu * rows - r;
+    const along = u * Lext, across = (rows > 1 ? (P.sgRotate ? r : rows - 1 - r) * lane + (lane - laneUse) / 2 : 0) + fu * laneUse;
+    return P.sgRotate ? [ax + across, ay + along] : [ax + along, ay + ah - across];
+  };
+  const warp = P.sgWarpNoise * 0.06, wf = P.sgWarpFreq;
+  const emit = (tu, fu, s, t, v, c) => {
+    fu *= 1 - P.sgLoud + P.sgLoud * cLoud[c];                            // quiet moments shrink
+    fu += cPitch[c] * 0.12 * P.sgWarpPitch;                               // the melody lifts the whole column
+    if (P.sgFlip) fu = 1 - fu;
+    const fus = P.sgMirror ? [0.5 + fu / 2, 0.5 - fu / 2] : [fu];
+    for (const f of fus) {
+      let [x, y] = place(tu, f);
+      if (warp > 0) { x += (vnoise(tu * wf + f * 1.3, seed) - 0.5) * warp; y += (vnoise(tu * wf * 0.9 + f * 1.7 + 50, seed) - 0.5) * warp; }
+      pushDot(dots, x, y, s, t, v);
+    }
+  };
+
+  // 5. marks
+  const style = P.sgStyle, K = total > 0 ? budget / total / (P.sgMirror ? 2 : 1) : 0;
+  for (let c = 0; c < C; c++) {
+    const t = cFrame[c] / F.N, j = cFlat[c] * P.rough * P.sgJitter;
+    for (let b = 0; b < NB; b++) {
+      const v = V[c * NB + b]; if (v <= 0) continue;
+      if (style === 'halftone') {
+        const fu = (b + 0.5) / NB, mir = P.sgMirror ? 0.5 : 1;
+        const alongCell = P.sgLayout === 'polar' ? sweep * R * (P.sgInner + (1 - P.sgInner) * fu) / C : Lext * rows / C;
+        const acrossCell = (P.sgLayout === 'polar' ? R * (1 - P.sgInner) : laneUse) / NB * mir * (1 - gap);
+        emit((c + 0.5) / C, fu, Math.min(alongCell, acrossCell) * Math.sqrt(v) * P.dot, t, v, c);
+        continue;
+      }
+      const cnt = K * v; let n = Math.floor(cnt) + (rng() < cnt % 1 ? 1 : 0);
+      while (n-- > 0) {
+        const tu = clamp((c + rng()) / C + (rng() - 0.5) * j * 4 / C, 0, 1);
+        const fu = style === 'lines' ? (b + 0.5 + (rng() - 0.5) * (1 - gap) * 0.25) / NB
+                                     : (b + gap / 2 + rng() * (1 - gap) + (rng() - 0.5) * j) / NB;
+        emit(tu, fu, 0.0011 * P.dot * (0.5 + rng()), t, v, c);
+      }
+    }
+  }
+}
+
+// ================================================================ RENDERING
+function activeVoices() { return state.voices.length ? (P.layerAll ? state.voices : [state.voices[state.current]]) : []; }
+function seedFor(voices) {
+  const key = voices.map(v => `${v.feat.N}|${v.feat.stats.medHz.toFixed(1)}|${v.feat.stats.rate.toFixed(2)}`).join('/');
+  return (hashStr(key) ^ Math.imul(state.variation + 1, 2654435761)) >>> 0;
+}
+function tone(v) { const t = P.tone === 'auto' ? (v && v.feat.stats.medHz < 165 ? 'dark' : 'light') : P.tone; return TONES[t]; }
+
+const SIM_KEYS = ['layerAll', 'mode', 'growth', 'chaos', 'branch', 'maxBranches', 'seeds', 'scatter', 'avoid', 'pitchAmp', 'weight', 'density', 'dot', 'depth', 'contrast', 'rough', 'dust'];
+let simCache = { key: '', dots: null };
+function getDots() {
+  const list = activeVoices();
+  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs') || k.startsWith('sh') || k.startsWith('fm') || k.startsWith('ch')));
+  const key = JSON.stringify([keys.map(k => P[k]), state.variation, list.map(v => v.uid)]);
+  if (simCache.key === key) return simCache.dots;
+  const dots = makeDots(), seed = list.length ? seedFor(list) : 1, budget = 260000 * P.density / Math.max(1, list.length);
+  chladniPlay = P.mode === 'chladni' && P.chExposure === 'final' ? makeDots() : null;
+  const sim = { growth: simGrowth, bloom: simBloom, bodies: simBodies, fungus: simFungus, shell: simShell, forms: simForms, chladni: simChladni, spectro: simSpectro }[P.mode];
+  list.forEach((v, k) => sim(v.feat, seed + k * 101, budget, dots));
+  const rng = mulberry32(seed ^ 0xabc);                         // dust: sparse grain over the whole sheet
+  for (let k = 0; k < 30000 * P.dust; k++) pushDot(dots, rng(), rng() * AR, 0.0009 * P.dot * (0.5 + rng()), 0, rng() * 0.5);
+  simCache = { key, dots, playDots: chladniPlay };
+  return dots;
+}
+
+// ================================================================ PHONETICS — IPA marks + sound colour
+// Every 20 ms frame gets a consonant from the IPA pulmonic chart, picked by a small acoustic-phonetic classifier:
+//   manner  — plosive: a burst right after a closure (quiet → sudden rise) · fricative: noise (flat, energy above 2.5 kHz)
+//             · nasal: voiced low murmur, weak highs · tap: a short dip inside voicing · trill: fast amplitude flutter
+//             · lateral: voiced, low F1 + low F2, weaker than a vowel · approximant: the rest of voiced sound (vowel-like;
+//             j/ɰ/ʋ are the consonant twins of i/ɯ/u)
+//   voicing — periodicity (a pitch was found)
+//   place   — noise: frequency of the noise peak (front cavity: /s/ highest, /ʃ/ ≈ 4 kHz, velar lower; burst ≈ fricative
+//             at the same place) · sonorants: F2 (front → palatal … back → velar / labial)
+// Colour is built in CIELAB (LCh) from where the sound sits in the vowel space (F1 = open ↔ close, F2 = front ↔ back),
+// following vowel–colour research (Moos et al. 2014: lower F1 → greener + yellower, lower F2 → redder + bluer; the common
+// i = yellow, a = red, u = blue associations) and crossmodal correspondences (higher pitch → lighter, louder → more
+// saturated): hue = the angle around the vowel space — i yellow · e orange · a red · ɑ/ɔ magenta · o purple · u blue ·
+// central close vowels cyan → green → back to i; chroma = distance from the centre × loudness; lightness = F2 + pitch.
+// Noise (fricatives, bursts) uses its peak frequency as "F2", so sibilants land on the bright yellow side.
+// Highlight mode: the box is the sound colour, the letter its complement (opposite hue, contrasting lightness).
+const IPA_ROWS = [   // [manner, { place: 'voiceless voiced' }]  places: 0 bilabial 1 labiodental 2 dental 3 alveolar
+  ['plosive', { 0: 'pb', 3: 'td', 5: 'ʈɖ', 6: 'cɟ', 7: 'kɡ', 8: 'qɢ', 10: 'ʔʔ' }],   // 4 postalveolar 5 retroflex 6 palatal
+  ['nasal', { 0: ' m', 1: ' ɱ', 3: ' n', 5: ' ɳ', 6: ' ɲ', 7: ' ŋ', 8: ' ɴ' }],          // 7 velar 8 uvular 9 pharyngeal 10 glottal
+  ['trill', { 0: ' ʙ', 3: ' r', 8: ' ʀ' }],
+  ['tap', { 1: ' ⱱ', 3: ' ɾ', 5: ' ɽ' }],
+  ['fricative', { 0: 'ɸβ', 1: 'fv', 2: 'θð', 3: 'sz', 4: 'ʃʒ', 5: 'ʂʐ', 6: 'çʝ', 7: 'xɣ', 8: 'χʁ', 9: 'ħʕ', 10: 'hɦ' }],
+  ['lateral fricative', { 3: 'ɬɮ' }],
+  ['approximant', { 1: ' ʋ', 3: ' ɹ', 5: ' ɻ', 6: ' j', 7: ' ɰ' }],
+  ['lateral approximant', { 3: ' l', 5: ' ɭ', 6: ' ʎ', 7: ' ʟ' }],
+];
+const M_PLO = 0, M_NAS = 1, M_TRI = 2, M_TAP = 3, M_FRI = 4, M_LFR = 5, M_APP = 6, M_LAP = 7;
+const IPA_SYMS = [], IPA_LUT = [];   // IPA_LUT[manner][place][voiced] → index into IPA_SYMS
+IPA_ROWS.forEach(([, row], m) => {
+  const keys = Object.keys(row).map(Number); IPA_LUT[m] = [];
+  for (let pl = 0; pl < 11; pl++) {
+    const near = keys.reduce((b, k) => Math.abs(k - pl) < Math.abs(b - pl) ? k : b, keys[0]), [vl, vd] = [...row[near]];
+    IPA_LUT[m][pl] = [vl, vd].map(c => { c = c === ' ' ? vd : c; let i = IPA_SYMS.indexOf(c); if (i < 0) { i = IPA_SYMS.length; IPA_SYMS.push(c); } return i; });
+  }
+});
+const IPA_ALL = IPA_SYMS.join('');
+
+function phonetics(F) {
+  if (F._ph) return F._ph;
+  const N = F.N, HB = WIN / 2, bin = SR / WIN, b = f => Math.round(f / bin);
+  const rLo = new Float32Array(N), rHi = new Float32Array(N), hfFlat = new Float32Array(N), pk = new Float32Array(N);
+  const F1 = new Float32Array(N), F2 = new Float32Array(N), lg = new Float64Array(HB + 1), sm = new Float32Array(HB);
+  for (let i = 0; i < N; i++) {
+    const o = i * HB; let a = 0, m = 0, h = 0, gl = 0, al = 0, n = 0;
+    lg[0] = 0;
+    for (let k = 1; k < HB; k++) {
+      const v = F.mag[o + k], pw = v * v; lg[k] = lg[k - 1] + Math.log(v + 1e-9);
+      if (k >= b(80) && k < b(400)) a += pw; else if (k >= b(400) && k < b(2500)) m += pw; else if (k >= b(2500)) h += pw;
+      if (k >= b(1000)) { gl += Math.log(pw + 1e-18); al += pw; n++; }
+    }
+    const t = a + m + h + 1e-12; rLo[i] = a / t; rHi[i] = h / t; hfFlat[i] = al > 0 ? Math.exp(gl / n) / (al / n) : 0;
+    for (let k = 9; k < HB - 9; k++) sm[k] = (lg[k + 8] - lg[k - 9]) / 17;   // log spectrum smoothed over ±125 Hz
+    let best = -1e9, f1 = 500; for (let k = b(250); k <= b(900); k++) if (sm[k] > best) { best = sm[k]; f1 = k * bin; }
+    best = -1e9; let f2 = 1500; for (let k = Math.max(b(850), b(f1 + 250)); k <= b(2800); k++) { const v = sm[k] + 0.3 * Math.log(k); if (v > best) { best = v; f2 = k * bin; } }
+    best = -1e9; let p = 3000; for (let k = b(1000); k < HB - 9; k++) { const v = sm[k] + 0.7 * Math.log(k); if (v > best) { best = v; p = k * bin; } }
+    F1[i] = f1; F2[i] = f2; pk[i] = p;
+  }
+  // manner + voicing
+  const L = F.loud, Q = i => i < 0 || i >= N || F.silent[i] || L[i] < 0.3;
+  const man = new Int8Array(N).fill(-1), vo = new Uint8Array(N), noisy = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (F.silent[i]) continue;
+    const v = F.hz[i] > 0, nz = (rHi[i] > 0.3 && hfFlat[i] > 0.2) || (!v && hfFlat[i] > 0.28);
+    vo[i] = v ? 1 : 0; noisy[i] = nz ? 1 : 0;
+    let m;
+    if (Q(i - 1) && Q(i - 2) && L[i] - (i ? L[i - 1] : 0) > 0.18) m = M_PLO;                          // burst after a closure
+    else if (nz) m = pk[i] > 2000 && pk[i] < 3200 && rLo[i] > 0.15 ? M_LFR : M_FRI;
+    else if (!v) { m = M_FRI; pk[i] = 0; }                                                            // breath → h
+    else if (i > 1 && i < N - 2 && L[i] > 0.2 && L[i] < 0.7 * Math.min(L[i - 2], L[i + 2]) && F.hz[i - 2] > 0 && F.hz[i + 2] > 0) m = M_TAP;
+    else {
+      let sc = 0, dsum = 0;
+      for (let k = Math.max(1, i - 3); k <= Math.min(N - 2, i + 3); k++) { const d0 = L[k] - L[k - 1], d1 = L[k + 1] - L[k]; dsum += Math.abs(d1); if (d0 * d1 < 0) sc++; }
+      if (sc >= 4 && dsum / 7 > 0.035) m = M_TRI;
+      else if (rLo[i] > 0.55 && rHi[i] < 0.06 && F.cen[i] < 800 && L[i] < 0.92) m = M_NAS;
+      else if (F1[i] < 420 && F2[i] < 1500 && L[i] < 0.85) m = M_LAP;
+      else m = M_APP;
+    }
+    man[i] = m;
+  }
+  for (let i = 0; i < N; i++) if (man[i] === M_PLO && i + 1 < N && man[i + 1] >= 0) { man[i + 1] = M_PLO; vo[i + 1] = vo[i]; i++; }   // a burst lasts ~2 frames
+  // steady classes: majority over 3 frames (bursts and taps are momentary, keep them)
+  const man2 = Int8Array.from(man);
+  for (let i = 1; i < N - 1; i++) { const a = man[i - 1], c = man[i + 1];
+    if (man[i] !== M_PLO && man[i] !== M_TAP && a === c && a >= 0 && a !== M_PLO && a !== M_TAP) man2[i] = a; }
+  // place, two candidates per frame (main + its nearest neighbour, for variety in the marks)
+  const sym = new Uint8Array(N), symB = new Uint8Array(N), pl1 = new Uint8Array(N), pl2 = new Uint8Array(N);
+  const noisePlace = i => { const p = pk[i];
+    if (p === 0) return [10, 10];
+    if (L[i] < 0.45 && hfFlat[i] > 0.55) return p > 4500 ? [2, 1] : p > 2500 ? [1, 2] : [0, 1];   // weak and diffuse: θ f ɸ
+    const T = [[5500, 3], [4200, 4], [3200, 5], [2400, 6], [1600, 7], [1100, 8], [700, 9], [0, 10]];   // noise peak (Hz) → place
+    let k = 0; while (k < T.length - 1 && p <= T[k][0]) k++;
+    const top = k ? T[k - 1][0] : 8000, nb = clamp(p > (T[k][0] + top) / 2 ? k - 1 : k + 1, 0, T.length - 1);   // neighbour on the near side
+    return [T[k][1], T[nb][1]]; };
+  const burstPlace = i => { const p = pk[i];
+    if (rHi[i] < 0.03 && vo[i]) return [10, 7];
+    return p > 4000 ? [3, 5] : p > 2600 ? [5, 3] : p > 1600 ? [7, 6] : p > 1100 ? [8, 7] : [0, 3]; };
+  const sonPlace = i => { const f = F2[i];
+    return f > 2100 ? [6, 3] : f > 1650 ? [3, f > 1875 ? 6 : 5] : f > 1250 ? [5, f > 1450 ? 3 : 7] : f > 950 ? [7, 5] : F1[i] > 550 ? [8, 7] : [0, 1]; };
+  for (let i = 0; i < N; i++) {
+    const m = man2[i]; if (m < 0) continue;
+    const [p1, p2] = m === M_PLO ? burstPlace(i) : m === M_FRI || m === M_LFR ? noisePlace(i) : sonPlace(i);
+    sym[i] = IPA_LUT[m][p1][vo[i]]; symB[i] = IPA_LUT[m][p2][vo[i]]; pl1[i] = p1; pl2[i] = p2;
+  }
+  // colour coordinates (CIELAB, before the chroma setting): smoothed formant-like resonances; noise uses its peak as "F2"
+  const f1 = new Float32Array(N), f2 = new Float32Array(N);
+  for (let i = 0; i < N; i++) { f1[i] = F1[i]; f2[i] = noisy[i] ? 800 + (pk[i] - 1000) * 0.33 : F2[i]; }
+  const f1s = smooth(f1, 3), f2s = smooth(f2, 3), lab = new Float32Array(N * 3);
+  // vowel-space angle (deg; x = front, y = open) → LCh hue (deg); i at −45°, e 0°, a 90°, ɑ 135°, o 180°, u 225°, ɨ 270°
+  const HUE = [[-45, 95], [0, 65], [90, 35], [135, -5], [180, -40], [225, -75], [270, -160], [315, -265]];
+  const hueAt = p => { while (p < -45) p += 360; while (p > 315) p -= 360;
+    for (let k = 0; k < HUE.length - 1; k++) if (p <= HUE[k + 1][0]) return HUE[k][1] + (p - HUE[k][0]) / (HUE[k + 1][0] - HUE[k][0]) * (HUE[k + 1][1] - HUE[k][1]);
+    return 95; };
+  for (let i = 0; i < N; i++) {
+    const n1 = clamp((f1s[i] - 500) / 250, -1, 1), n2 = clamp((f2s[i] - 1550) / 750, -1, 1);
+    const h = hueAt(Math.atan2(n1, n2) * 180 / Math.PI) * Math.PI / 180, C = (22 + 48 * Math.min(1, Math.hypot(n1, n2))) * (0.5 + 0.7 * L[i]);
+    lab[i * 3] = clamp(48 + 14 * n2 + 10 * F.pitchN[i], 20, 90);
+    lab[i * 3 + 1] = C * Math.cos(h); lab[i * 3 + 2] = C * Math.sin(h);
+  }
+  const counts = new Uint32Array(8); for (let i = 0; i < N; i++) if (man2[i] >= 0) counts[man2[i]]++;
+  // frames without a reading (pauses inside a phrase) borrow the nearest sounding frame
+  const near = new Int32Array(N).fill(-1);
+  for (let i = 0, last = -1; i < N; i++) { if (man2[i] >= 0) last = i; near[i] = last; }
+  for (let i = N - 1, next = -1; i >= 0; i--) { if (man2[i] >= 0) next = i;
+    if (near[i] < 0 || (next >= 0 && man2[i] < 0 && next - i < i - near[i])) near[i] = next; }
+  for (let i = 0; i < N; i++) if (near[i] < 0) near[i] = i;
+  return (F._ph = { sym, symB, man: man2, pl1, pl2, vo, lab, counts, near });
+}
+// CIELAB → sRGB (D65), pulled into gamut by lowering chroma
+function labRgb(L, a, b) {
+  for (let s = 1; s >= 0; s -= 0.08) {
+    let y = (L + 16) / 116, x = a * s / 500 + y, z = y - b * s / 200;
+    const f = t => t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787;
+    x = 0.95047 * f(x); y = f(y); z = 1.08883 * f(z);
+    const lin = [x * 3.2406 - y * 1.5372 - z * 0.4986, -x * 0.9689 + y * 1.8758 + z * 0.0415, x * 0.0557 - y * 0.204 + z * 1.057];
+    if (lin.every(c => c >= -0.002 && c <= 1.002)) return lin.map(c => { c = clamp(c, 0, 1); return Math.round(255 * (c > 0.0031308 ? 1.055 * c ** (1 / 2.4) - 0.055 : 12.92 * c)); });
+  }
+  const g = Math.round(255 * clamp(L / 100, 0, 1)); return [g, g, g];
+}
+// ---- the phonetic mix: every mark draws its symbol from a distribution over the WHOLE chart, centred on what the
+// sound suggests. Related manners (similarity below) and neighbouring places share in it; Spread widens it, and a small
+// floor keeps every consonant of the chart present somewhere on the poster.
+const M_SIM = [   //  plo  nas  tri  tap  fri  lfr  app  lap
+  [1, .3, .2, .4, .5, .3, .1, .1],   // plosive
+  [.3, 1, .3, .3, .1, .1, .5, .6],   // nasal
+  [.2, .3, 1, .8, .2, .2, .5, .5],   // trill
+  [.4, .3, .8, 1, .2, .2, .5, .4],   // tap
+  [.5, .1, .2, .2, 1, .8, .2, .1],   // fricative
+  [.3, .1, .2, .2, .8, 1, .3, .6],   // lateral fricative
+  [.1, .5, .5, .5, .2, .3, 1, .8],   // approximant
+  [.1, .6, .5, .4, .1, .6, .8, 1],   // lateral approximant
+];
+const IPA_INFO = [];   // per symbol: { m: manner, pl: place, v: voiced }  (first place it appears in the chart)
+IPA_ROWS.forEach(([, row], m) => Object.entries(row).forEach(([pl, pair]) => [...pair].forEach((c, v) => {
+  if (c === ' ') return; const i = IPA_SYMS.indexOf(c); if (i >= 0 && !IPA_INFO[i]) IPA_INFO[i] = { m, pl: +pl, v }; })));
+// each place of articulation has its own hue (lips red → teeth/ridge yellow → palate cyan → velum blue → throat magenta);
+// manner and voicing nudge the lightness
+const PLACE_HUE = [35, 55, 75, 95, 130, 165, 200, 245, 285, 320, 350], MANNER_DL = [-8, -4, 0, 2, 6, 4, 8, 6];
+function symDist(F) {
+  const ph = phonetics(F), sp = P.ipaSpread;
+  if (ph._dist && ph._dist.sp === sp) return ph._dist;
+  const N = F.N, S = IPA_SYMS.length, cdf = new Float32Array(N * S), w = new Float64Array(S);
+  const sig = 0.5 + 3.5 * sp, flip = 0.04 + 0.4 * sp, floor = 0.03 + 0.16 * sp;
+  for (let i = 0; i < N; i++) {
+    const m = ph.man[i]; if (m < 0) continue;
+    w.fill(0);
+    const pc = ph.pl1[i] + 0.3 * Math.sign(ph.pl2[i] - ph.pl1[i]), voiced = ph.vo[i];
+    for (let mm = 0; mm < 8; mm++) {
+      const wm = mm === m ? 1 : 1.6 * sp * M_SIM[m][mm] ** (2 * (1 - sp) + 0.5); if (wm < 1e-4) continue;
+      const row = IPA_ROWS[mm][1], keys = Object.keys(row).map(Number);
+      let gs = 0; const g = keys.map(k => { const e = Math.exp(-((k - pc) ** 2) / (2 * sig * sig)); gs += e; return e; });
+      keys.forEach((k, j) => { const [vl, vd] = [...row[k]], q = wm * g[j] / gs;
+        if (vl === ' ') w[IPA_SYMS.indexOf(vd)] += q;
+        else { const pv = voiced ? 1 - flip : flip; w[IPA_SYMS.indexOf(vl)] += q * (1 - pv); w[IPA_SYMS.indexOf(vd)] += q * pv; } });
+    }
+    let tot = 0; for (let k = 0; k < S; k++) tot += w[k];
+    let acc = 0; for (let k = 0; k < S; k++) { acc += (1 - floor) * w[k] / tot + floor / S; cdf[i * S + k] = acc; }
+  }
+  return (ph._dist = { sp, cdf, S });
+}
+const pickSym = (dist, fi, h) => { const o = fi * dist.S, c = dist.cdf; let lo = 0, hi = dist.S - 1, x = h * c[o + dist.S - 1];
+  while (lo < hi) { const m = (lo + hi) >> 1; if (c[o + m] < x) lo = m + 1; else hi = m; } return lo; };
+// colours of one symbol at one moment: the sound colour of the moment, its hue pulled toward the symbol's own place-hue
+// (Colour per symbol); highlight = light saturated box + the letter in the complementary colour
+function glyphPal(F, bg) {
+  const key = [P.colorChroma, P.colorSymbol, bg].join('|');
+  if (!F._gp || F._gp.key !== key) F._gp = { key, map: new Map(), dark: bg === TONES.dark.bg };
+  return F._gp;
+}
+function symColors(F, gp, fi, s) {
+  const id = fi * 64 + s; let c = gp.map.get(id); if (c) return c;
+  const ph = phonetics(F), cs = P.colorChroma, w = P.colorSymbol, inf = IPA_INFO[s];
+  const L = ph.lab[fi * 3], a = ph.lab[fi * 3 + 1] * cs, b = ph.lab[fi * 3 + 2] * cs;
+  const hf = Math.atan2(b, a), hs = PLACE_HUE[inf.pl] * Math.PI / 180, h = hf + Math.atan2(Math.sin(hs - hf), Math.cos(hs - hf)) * w;
+  const C = Math.max(Math.hypot(a, b), 38 * w * cs), L2 = L + (MANNER_DL[inf.m] + (inf.v ? -3 : 3)) * w;
+  const ca = C * Math.cos(h), cb = C * Math.sin(h), css = q => `rgb(${q[0] & 0xfc},${q[1] & 0xfc},${q[2] & 0xfc})`;
+  const Lb = clamp(L2 + 18, 55, 88);
+  c = { sound: css(labRgb(gp.dark ? Math.max(L2, 58) : Math.min(L2, 56), ca, cb)),
+        box: css(labRgb(Lb, ca * 1.25, cb * 1.25)), letter: css(labRgb(Lb > 66 ? Lb - 50 : Lb + 36, -ca * 1.25, -cb * 1.25)) };
+  gp.map.set(id, c); return c;
+}
+// the transcript for the scattered words: timed words (Whisper / alignment) mapped onto the frames
+function transcriptWords(F, text) {
+  const v = state.voices.find(x => x.feat === F), src = v ? v.words : null;
+  if (F._wt && F._wt.text === text && F._wt.src === src) return F._wt;
+  if (v && (v.transcript || '').trim() === text.trim()) {
+    const tw = voiceWords(v), words = tw.map(w => w.w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || w.w), idx = new Int16Array(F.N);
+    for (let i = 0, k = 0; i < F.N; i++) { const t = F.startSec + i / FPS; while (k < tw.length - 1 && tw[k + 1].t0 <= t) k++; idx[i] = k; }
+    if (words.length) return (F._wt = { text, words, idx, src });
+  }
+  const words = (text || '').split(/\s+/).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+  const idx = new Int16Array(F.N);
+  if (words.length) {
+    const wt = words.map(w => w.length + 2), tw = wt.reduce((x, y) => x + y, 0); let voiced = 0;
+    for (let i = 0; i < F.N; i++) if (!F.silent[i]) voiced++;
+    for (let i = 0, c = 0, k = 0, acc = wt[0]; i < F.N; i++) {
+      if (!F.silent[i]) { c++; while (k < words.length - 1 && c / voiced > acc / tw) acc += wt[++k]; }
+      idx[i] = k;
+    }
+  }
+  return (F._wt = { text, words, idx });
+}
+const transcriptOf = v => v ? (v.transcript || v.keyword || '') : '';
+const markKey = () => { const v = activeVoices()[0];
+  return [P.marks, P.colorMode, P.ipaSize, P.ipaDensity, P.colorChroma, P.ipaWeight, P.font, P.ipaSpread, P.colorSymbol, P.wordMix, transcriptOf(v),
+    P.threeBy, P.col1, P.col2, P.col3, P.threeDither].join('|'); };
+const hashK = (k, L, salt = 0) => (Math.imul((k >> 2) ^ Math.imul(L + 1 + salt * 7919, 0x9e3779b9), 2654435761 + salt * 2) >>> 0) / 4294967296;
+// ---- 3 colours: every frame gets a value 0..1 from pitch or loudness, ranked within the recording (so all three
+// colours are used); a mark takes colour 1 / 2 / 3 by thirds, with a dithered border (each grain stays one pure ink)
+const THEMES = {
+  'Riso — blue, pink, yellow': ['#0078bf', '#ff48b0', '#ffd400'],
+  'Ember — indigo, crimson, amber': ['#2b1a6b', '#e0245e', '#ff9f1c'],
+  'Ocean — navy, cyan, foam': ['#023e8a', '#00a6d6', '#8fd8ec'],
+  'Forest — pine, moss, lime': ['#1b4332', '#40916c', '#a7c957'],
+  'Signal — ink, red, blue': ['#111111', '#ff3b30', '#0a6cff'],
+  'Pastel — lavender, rose, butter': ['#8e9bd6', '#f2a0b8', '#f4d35e'],
+  'Mono — three greys': ['#111111', '#6b6b6b', '#b5b5b5'],
+};
+function threeVal(F) {
+  if (F._tv && F._tv.by === P.threeBy) return F._tv.v;
+  const N = F.N, src = P.threeBy === 'loud' ? F.loud : F.pitchN, near = phonetics(F).near, v = new Float32Array(N);
+  const idx = []; for (let i = 0; i < N; i++) if (!F.silent[i]) idx.push(i);
+  idx.sort((a, b) => src[a] - src[b]);
+  idx.forEach((i, r) => v[i] = (r + 0.5) / idx.length);
+  for (let i = 0; i < N; i++) if (F.silent[i]) v[i] = v[near[i]];
+  F._tv = { by: P.threeBy, v }; return v;
+}
+const threeCols = () => [P.col1, P.col2, P.col3];
+const threeIdx = (v, h) => clamp(Math.floor(3 * (v + (h - 0.5) * P.threeDither)), 0, 2);
+// colour, IPA symbols and transcript words (plain mono dots without words stay in drawDots)
+function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
+  const v = activeVoices()[0]; if (!v) return;
+  const F = v.feat, N = F.N, col = tone(v), cm = P.colorMode, dist = symDist(F), gp = glyphPal(F, col.bg), ph = phonetics(F);
+  const wt = P.wordMix > 0 && P.marks === 'ipa' ? transcriptWords(F, transcriptOf(v)) : null, words = wt && wt.words.length ? wt : null;
+  const fOf = t => ph.near[Math.min(N - 1, Math.max(0, Math.floor(t * N)))];
+  const px = Math.max(4, P.ipaSize / 1000 * W), keep = clamp(P.ipaDensity * 1.4 * (1.1 / P.ipaSize) ** 2, 0, 1);
+  ctx.save();
+  ctx.font = `${P.ipaWeight} ${px}px "${P.font}", "Noto Sans", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const wid = {}; const wOf = c => wid[c] ?? (wid[c] = ctx.measureText(c).width);
+  const B = ctx.getTransform();                                          // keep the canvas' own transform (pixel density, camera)
+  // one mark as text: a symbol or a word, mono / sound colour / highlight box + complementary letter
+  const tv = cm === 'three' ? threeVal(F) : null, tcols = threeCols();
+  const text = (c, x, y, sz, L, fi, s, dust, h3) => {
+    ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
+    if (tv && !dust) { ctx.globalAlpha = 0.6 + 0.4 * ALPHA[L]; ctx.fillStyle = tcols[threeIdx(tv[fi], h3)]; }
+    else if (cm === 'highlight' && !dust) {
+      const cc = symColors(F, gp, fi, s), w = wOf(c) + px * 0.16, hh = px * 1.22;
+      ctx.globalAlpha = 1; ctx.fillStyle = cc.box; ctx.fillRect(-w / 2, -hh / 2, w, hh); ctx.fillStyle = cc.letter;
+    } else if (cm !== 'mono' && !dust) { ctx.globalAlpha = 0.55 + 0.45 * ALPHA[L]; ctx.fillStyle = symColors(F, gp, fi, s).sound; }
+    else { ctx.globalAlpha = dust ? 0.5 : ALPHA[L]; ctx.fillStyle = fg; }
+    ctx.fillText(c, 0, 0);
+  };
+  if (P.marks !== 'ipa') {
+    // dots: mono, or each dot in the colour of a symbol drawn from its moment's phonetic mix
+    // (16 pre-drawn samples per moment → one table lookup per dot)
+    const minPx = W > 2000 ? 1.5 : 0.6, NS = 16;
+    if (tv) {                                                             // 3 colours: three groups (+ the dust)
+      dots.forEach((a, L) => {
+        const groups = [[], [], [], []];
+        for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+          groups[t === 0 ? 3 : threeIdx(tv[fOf(t)], hashK(k, L, 5))].push(k); }
+        ctx.globalAlpha = 0.45 + 0.55 * ALPHA[L];
+        groups.forEach((arr, gi) => { ctx.fillStyle = gi < 3 ? tcols[gi] : fg;
+          for (const k of arr) { let s = Math.max(minPx, a[k + 2] * W); if (pop) s *= 1 + pop.amount * 2.5 * (1 - (pop.head - a[k + 3]) / pop.win);
+            ctx.fillRect(a[k] * W - s / 2, a[k + 1] * W - s / 2, s, s); } });
+      });
+      ctx.restore(); return;
+    }
+    if (!gp.tab || gp.tabSp !== P.ipaSpread) {
+      const ids = new Map(); gp.tab = new Int32Array(N * NS); gp.tabCss = []; gp.tabSp = P.ipaSpread;
+      for (let i = 0; i < N; i++) { const fi = ph.near[i];
+        for (let q = 0; q < NS; q++) { const c = symColors(F, gp, fi, pickSym(dist, fi, (q + 0.5) / NS)).sound;
+          let id = ids.get(c); if (id === undefined) { id = gp.tabCss.length; ids.set(c, id); gp.tabCss.push(c); } gp.tab[i * NS + q] = id; } }
+    }
+    dots.forEach((a, L) => {
+      const groups = [];
+      for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+        const g = cm === 'mono' || t === 0 ? -1 : gp.tab[Math.min(N - 1, Math.floor(t * N)) * NS + Math.floor(hashK(k, L, 3) * NS)];
+        (groups[g + 1] || (groups[g + 1] = [])).push(k); }
+      ctx.globalAlpha = cm === 'mono' ? ALPHA[L] : 0.4 + 0.6 * ALPHA[L];
+      for (let gi = 0; gi < groups.length; gi++) { const arr = groups[gi]; if (!arr) continue;
+        ctx.fillStyle = gi ? gp.tabCss[gi - 1] : fg;
+        for (const k of arr) { let s = Math.max(minPx, a[k + 2] * W); if (pop) s *= 1 + pop.amount * 2.5 * (1 - (pop.head - a[k + 3]) / pop.win);
+          ctx.fillRect(a[k] * W - s / 2, a[k + 1] * W - s / 2, s, s); }
+      }
+    });
+    ctx.restore(); return;
+  }
+  // IPA symbols: a deterministic subset of the dots (fewer when bigger); some of them are transcript words
+  dots.forEach((a, L) => {
+    const sz = 0.75 + 0.45 * ALPHA[L];                                    // darker grain → slightly bigger letters
+    for (let k = 0; k < a.length; k += 4) {
+      const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+      const h = hashK(k, L); if (h >= keep) continue;
+      const x = a[k] * W, y = a[k + 1] * W, dust = t === 0, fi = fOf(t);
+      if (dust) { if (h < keep * 0.3) text(IPA_SYMS[Math.floor(h / keep / 0.3 * IPA_SYMS.length) % IPA_SYMS.length], x, y, sz, L, 0, 0, true); continue; }
+      if (words && hashK(k, L, 1) < P.wordMix) { text(words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)); continue; }
+      const s = pickSym(dist, fi, hashK(k, L, 2));
+      text(IPA_SYMS[s], x, y, sz, L, fi, s, false, hashK(k, L, 5));
+    }
+  });
+  ctx.restore();
+}
+
+function drawDots(ctx, dots, W, color, t0, t1, pop) {
+  if (P.marks === 'ipa' || P.colorMode !== 'mono') return drawMarks(ctx, dots, W, color, t0, t1, pop);
+  ctx.save(); ctx.fillStyle = color;
+  const minPx = W > 2000 ? 1.5 : 0.6;
+  dots.forEach((a, L) => {
+    ctx.globalAlpha = ALPHA[L];
+    for (let k = 0; k < a.length; k += 4) {
+      const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+      let s = Math.max(minPx, a[k + 2] * W);
+      if (pop) s *= 1 + pop.amount * 2.5 * (1 - (pop.head - t) / pop.win);
+      ctx.fillRect(a[k] * W - s / 2, a[k + 1] * W - s / 2, s, s);
+    }
+  });
+  ctx.restore();
+}
+
+function suggestKeyword(text) {
+  const stop = new Set('och att det som för med den har inte till på var jag är vi kan ett men om så när hur vad eller från sig mig min mitt mina också bara sedan alltid kanske väldigt the and that this with have for are was you what about from they there their just really'.split(' '));
+  const words = (text || '').toLowerCase().match(/[\p{L}]+/gu) || [];
+  return words.filter(w => w.length >= 4 && !stop.has(w)).sort((a, b) => b.length - a.length)[0] || '';
+}
+
+function drawType(ctx, W, H, col, v, seed) {
+  const fam = `"${P.font}"`, mx = W * 0.06, rng = mulberry32(seed ^ 0x5151);
+  ctx.save(); ctx.fillStyle = col.fg; ctx.textBaseline = 'alphabetic';
+  const ls = px => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${px}px`; };
+  ls(0);
+  const knock = (txt, x, y, lw) => { ctx.lineJoin = 'round'; ctx.strokeStyle = col.bg; ctx.lineWidth = lw; ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y); };
+
+  const ts = W * 0.036; ctx.font = `600 ${ts}px ${fam}`; ctx.textAlign = 'left';
+  P.title.split('\n').forEach((l, k) => knock(l, mx, H * 0.045 + ts * (k + 1) * 1.05, ts * 0.12));
+  const is = W * 0.016; ctx.font = `400 ${is}px ${fam}`; ctx.textAlign = 'right';
+  P.info.split('\n').forEach((l, k) => knock(l, W - mx, H * 0.045 + is * 1.25 * (k + 1), is * 0.2));
+
+  if (v) {
+    const st = v.feat.stats, kw = P.layerAll ? '' : (v.keyword || suggestKeyword(v.transcript));
+    if (kw && P.typeScale > 0) {
+      // keyword: weight ← loudness, tracking ← speech rate, position ← seed
+      const wgt = P.font === 'Instrument Serif' ? 400 : Math.round(clamp(150 + st.meanLoud * 800, 100, 900));
+      let size = W * 0.14 * P.typeScale, track = clamp((3.5 - st.rate) * 0.02, -0.06, 0.08) * size;
+      ctx.font = `${wgt} ${size}px ${fam}`; ls(track);
+      const mw = ctx.measureText(kw).width, maxW = W - mx * 2;
+      if (mw > maxW) { size *= maxW / mw; track *= maxW / mw; ctx.font = `${wgt} ${size}px ${fam}`; ls(track); }
+      const w = Math.min(mw, maxW);
+      const x = mx + rng() * (maxW - w), y = H * (0.25 + rng() * 0.6);
+      ctx.textAlign = 'left'; knock(kw, x, y, size * 0.08); ls(0);
+    }
+    if (P.showData) {
+      const ds = W * 0.0125; ctx.font = `400 ${ds}px "JetBrains Mono"`; ctx.textAlign = 'left';
+      const name = P.layerAll ? `${state.voices.length} voices` : (v.name || '');
+      const data = P.layerAll ? '' :
+        `${st.medHz.toFixed(0)} Hz   ${st.rate.toFixed(1)} syl/s   ${(st.silence * 100).toFixed(0)}% silence   ${st.dur.toFixed(1)} s`;
+      knock(name, mx, H * 0.96, ds * 0.4);
+      ctx.textAlign = 'right'; knock(data, W - mx, H * 0.96, ds * 0.4);
+      if (P.colorMode === 'three' && P.colorKey && !P.layerAll) {          // colour key: ■ ■ ■ low → high pitch
+        const lab = P.threeBy === 'loud' ? ['soft', 'loud'] : ['low', 'high pitch'], sq = ds * 0.95, y = H * 0.96;
+        ctx.textAlign = 'left'; let x = mx + ctx.measureText(name).width + ds * 2.5;
+        knock(lab[0], x, y, ds * 0.4); x += ctx.measureText(lab[0]).width + ds * 0.7;
+        threeCols().forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + i * sq * 1.45, y - sq * 0.85, sq, sq); });
+        ctx.fillStyle = col.fg; knock(lab[1], x + sq * 4.4, y, ds * 0.4);
+      }
+    }
+    if (P.ipaLine && !P.layerAll) drawIpaLine(ctx, W, H, col, v, mx);
+  }
+  ctx.restore();
+}
+// the recording as a line of IPA symbols (one per steady stretch, a gap at each pause) — in highlight mode
+// every symbol sits on its sound-colour box with the complementary letter, like a type specimen
+function ipaSequence(F) {
+  if (F._seq) return F._seq;
+  const ph = phonetics(F), out = []; let last = -1, run = 0, start = 0, gap = 0;
+  const flush = i => { if (last >= 0 && (run >= 3 || (run >= 1 && (ph.man[start] === M_PLO || ph.man[start] === M_TAP)))) {
+      if (!out.length || out[out.length - 1].c !== IPA_SYMS[last] || gap) out.push({ c: IPA_SYMS[last], fi: Math.floor((start + i) / 2), gap }); gap = 0; } };
+  for (let i = 0; i < F.N; i++) {
+    const m = ph.man[i], c = m < 0 ? -1 : ph.sym[i];
+    if (c !== last) { flush(i); last = c; run = 0; start = i; }
+    if (m < 0) { gap++; continue; }
+    run++;
+  }
+  flush(F.N);
+  out.forEach(o => o.gap = o.gap >= 12);
+  return (F._seq = out);
+}
+function drawIpaLine(ctx, W, H, col, v, mx) {
+  const F = v.feat, seq = ipaSequence(F), gp = glyphPal(F, col.bg), cm = P.colorMode, fs = W * 0.024;
+  ctx.save(); ctx.font = `${P.ipaWeight} ${fs}px "${P.font}", "Noto Sans", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  let x = mx; const y = H * 0.915, hh = fs * 1.3;
+  for (const o of seq) {
+    if (o.gap) x += fs * 0.6;
+    const w = ctx.measureText(o.c).width + fs * 0.22;
+    if (x + w > W - mx) break;
+    const cc = symColors(F, gp, o.fi, IPA_SYMS.indexOf(o.c));
+    if (cm === 'highlight') { ctx.fillStyle = cc.box; ctx.fillRect(x, y - hh / 2, w, hh); ctx.fillStyle = cc.letter; }
+    else ctx.fillStyle = cm === 'sound' ? cc.sound : cm === 'three' ? threeCols()[threeIdx(threeVal(F)[o.fi], 0.5)] : col.fg;
+    ctx.fillText(o.c, x + w / 2, y);
+    x += w + fs * 0.14;
+  }
+  ctx.restore();
+}
+
+// full poster into any canvas context (used for PNG export)
+function renderFull(ctx, W, H) {
+  const list = activeVoices(), col = tone(list[0]);
+  ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
+  drawDots(ctx, getDots(), W, col.fg, -1, 1);
+  drawType(ctx, W, H, col, list[0], list.length ? seedFor(list) : 1);
+}
+
+// ---------------------------------------------------------------- captions (while playing)
+// The transcript's words, timed (Whisper or syllable alignment), are grouped into lines — a new line at a pause, at the
+// end of a sentence or when the line is full — and drawn over the poster as it grows: the line being spoken, the current
+// word on a highlight. Drawn on the canvas, so they are in the video export too.
+function captionLines(v) {
+  const words = voiceWords(v), maxc = Math.max(8, Math.round(36 * 28 / P.capSize));
+  if (v._cap && v._cap.words === words && v._cap.maxc === maxc) return v._cap.lines;
+  const lines = []; let cur = null;
+  words.forEach((w, k) => { const prev = words[k - 1];
+    if (!cur || w.t0 - prev.t1 > 0.6 || /[.!?…]$/.test(prev.w) || cur.chars + w.w.length + 1 > maxc) { cur = { words: [], chars: 0, t0: w.t0, t1: w.t1 }; lines.push(cur); }
+    cur.words.push(w); cur.chars += w.w.length + 1; cur.t1 = w.t1; });
+  v._cap = { words, maxc, lines }; return lines;
+}
+// where the newest grain appears, per moment of the clip (for captions that follow the growth)
+function growthTrack() {
+  if (simCache.track && simCache.track.key === simCache.key) return simCache.track.xy;
+  const B = 120, sx = new Float64Array(B), sy = new Float64Array(B), n = new Float64Array(B), xy = new Float32Array(B * 2), dots = getDots();
+  dots.forEach(a => { for (let k = 0; k < a.length; k += 28) { const t = a[k + 3]; if (t <= 0) continue; const b = Math.min(B - 1, Math.floor(t * B)); sx[b] += a[k]; sy[b] += a[k + 1]; n[b]++; } });
+  let lx = 0.5, ly = AR / 2; for (let b = 0; b < B; b++) { if (n[b]) { lx = sx[b] / n[b]; ly = sy[b] / n[b]; } xy[b * 2] = lx; xy[b * 2 + 1] = ly; }
+  simCache.track = { key: simCache.key, xy }; return xy;
+}
+function drawCaptions(ctx, W, H, col, v, tA, prog) {
+  const lines = captionLines(v); if (!lines.length) return;
+  let li = -1; for (let k = 0; k < lines.length; k++) if (lines[k].t0 <= tA + 0.05) li = k;
+  if (li < 0) return;
+  const Ln = lines[li], next = lines[li + 1];
+  let alpha = clamp((tA - Ln.t0 + 0.2) / 0.2, 0, 1) * clamp(1 - (tA - Ln.t1 - 1.2) / 0.4, 0, 1);    // fade in, hold 1.2 s, fade out
+  if (next && next.t0 <= tA) alpha = 0; if (alpha <= 0) return;
+  const fs = W * P.capSize / 1000, mode = P.captions, cm = P.colorMode, F = v.feat;
+  ctx.save(); ctx.font = `600 ${fs}px "${P.font}", "Noto Sans", sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  const sp = ctx.measureText(' ').width, ws = Ln.words.map(w => ctx.measureText(w.w).width);
+  const total = ws.reduce((x, y) => x + y, 0) + sp * (ws.length - 1), mx = W * 0.06;
+  // anchor: bottom / middle / following the growth (smoothed)
+  let ax = W / 2, ay = H * 0.84;
+  if (P.capPos === 'middle') ay = H * 0.5;
+  if (P.capPos === 'growth') {
+    const xy = growthTrack(), B = xy.length / 2, b = clamp(Math.floor(prog * B), 0, B - 1);
+    const gx = xy[b * 2] * W, gy = xy[b * 2 + 1] * W + fs * 1.6, s = state.capXY || (state.capXY = [gx, gy]);
+    s[0] += (gx - s[0]) * 0.08; s[1] += (gy - s[1]) * 0.08; ax = s[0]; ay = s[1];
+  }
+  let x = clamp(ax - total / 2, mx, Math.max(mx, W - mx - total)); const y = clamp(ay, H * 0.12, H * 0.9);
+  const fOf = t => clamp(Math.round((t - F.startSec) * FPS), 0, F.N - 1);
+  Ln.words.forEach((w, k) => {
+    const said = w.t0 <= tA, cur = said && tA < (Ln.words[k + 1] ? Ln.words[k + 1].t0 : w.t1 + 0.3);
+    if (mode === 'words' && !said) return;
+    if (cur) {                                                           // the word being said, on its highlight
+      const fi = fOf((w.t0 + w.t1) / 2), ph = phonetics(F);
+      let box = col.fg, letter = col.bg;
+      if (cm === 'highlight') { const c = symColors(F, glyphPal(F, col.bg), ph.near[fi], ph.sym[ph.near[fi]]); box = c.box; letter = c.letter; }
+      else if (cm === 'sound') box = symColors(F, glyphPal(F, col.bg), ph.near[fi], ph.sym[ph.near[fi]]).sound;
+      else if (cm === 'three') box = threeCols()[threeIdx(threeVal(F)[fi], 0.5)];
+      ctx.globalAlpha = alpha; ctx.fillStyle = box; ctx.fillRect(x - fs * 0.12, y - fs * 0.62, ws[k] + fs * 0.24, fs * 1.24);
+      ctx.fillStyle = letter; ctx.fillText(w.w, x, y);
+    } else {
+      ctx.globalAlpha = alpha * (said ? 1 : 0.32);
+      ctx.lineJoin = 'round'; ctx.strokeStyle = col.bg; ctx.lineWidth = fs * 0.14; ctx.strokeText(w.w, x, y);
+      ctx.fillStyle = col.fg; ctx.fillText(w.w, x, y);
+    }
+    x += ws[k] + sp;
+  });
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- p5 sketch (screen)
+// Grain is drawn into an offscreen layer; while playing it is added incrementally (the organism grows live).
+let P5, layer = null, layerKey = '', drawnT = 1;
+new p5(p => {
+  P5 = p;
+  p.setup = () => { const [w, h] = stageSize(); p.createCanvas(w, h).parent('stage'); p.pixelDensity(2); p.noLoop(); };
+  p.draw = () => {
+    const list = activeVoices(), col = tone(list[0]), W = p.width, H = p.height;
+    // Chladni: while playing, the sand itself is shown moving (snapshots that fade); the poster is the sand at the end
+    let dots = getDots(); const sandLive = state.playing && simCache.playDots; if (sandLive) dots = simCache.playDots;
+    if (!layer || layer.width !== W || layer.height !== H) { if (layer) layer.remove(); layer = p.createGraphics(W, H); layer.pixelDensity(2); layerKey = ''; }
+    const v = state.voices[state.current], playing = state.playing && v;
+    let prog = 1, win = 0;
+    if (playing) {
+      prog = playProgress(v);
+      if (state.useEl && prog >= 1 && !state.endPending) {          // reached the end of the trimmed clip
+        state.endPending = true; setTimeout(() => { state.endPending = false; onPlayEnd(); }, 0);
+      }
+      win = P.glow > 0 ? 0.8 * P.glow / v.feat.durSec : 0;      // afterglow window ≈ 0.8 s × glow
+    }
+    const layerT = prog - win;                                    // the layer holds everything older than the afterglow
+    const key = simCache.key + col.fg + markKey() + (sandLive ? '|sand' : ''), lctx = layer.drawingContext;
+    if (layerKey !== key || layerT < drawnT) { layer.clear(); drawnT = -1; layerKey = key; }   // restart layer
+    if (playing && (P.trail > 0 || sandLive)) {                   // trail fade: erase a little of the old growth each frame
+      lctx.save(); lctx.globalCompositeOperation = 'destination-out'; lctx.globalAlpha = (sandLive ? Math.max(P.trail, 0.9) : P.trail) * 0.06;
+      lctx.fillRect(0, 0, W, H); lctx.restore();
+    }
+    if (layerT > drawnT) { drawDots(lctx, dots, W, col.fg, drawnT, layerT); drawnT = layerT; }
+
+    // camera: pulse with current loudness + optional slow push-in
+    const fi = v ? Math.min(v.feat.N - 1, Math.floor(prog * v.feat.N)) : 0;
+    state.pulseV = (state.pulseV || 0) * 0.7 + (playing ? v.feat.loud[fi] : 0) * 0.3;
+    const sc = 1 + P.pulse * state.pulseV * 0.05 + (playing ? P.zoom * 0.35 * (1 - prog) ** 2 : 0);
+    p.background(col.bg);
+    p.push(); p.translate(W / 2, H / 2); p.scale(sc); p.translate(-W / 2, -H / 2);
+    p.image(layer, 0, 0, W, H);
+    if (win > 0) drawDots(p.drawingContext, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
+    p.pop();
+    if (playing && P.liveSpec) drawLiveSpec(p.drawingContext, W, H, col, v.feat, fi);
+    drawType(p.drawingContext, W, H, col, list[0], list.length ? seedFor(list) : 1);
+    if (playing && P.captions !== 'off') drawCaptions(p.drawingContext, W, H, col, v, v.feat.startSec + prog * v.feat.durSec, prog);
+  };
+  p.windowResized = () => { const [w, h] = stageSize(); p.resizeCanvas(w, h); };
+});
+// live frequency strip: the current spectrum as columns of grain (low → high, left → right)
+function drawLiveSpec(ctx, W, H, col, F, fi) {
+  const mx = W * 0.06, y0 = H * 0.935, cw = (W - 2 * mx) / BANDS, d = Math.max(1, W * 0.003), rows = 10;
+  ctx.save(); ctx.fillStyle = col.fg;
+  for (let b = 0; b < BANDS; b++) {
+    const e = energy(F, fi, b), n = Math.round(e * rows);
+    for (let k = 0; k < n; k++) { ctx.globalAlpha = 0.35 + 0.65 * e; ctx.fillRect(mx + b * cw + (cw - d) / 2, y0 - k * d * 1.6, d, d); }
+  }
+  ctx.restore();
+}
+function stageSize() {
+  const el = document.getElementById('stage'), small = innerWidth <= 800;
+  const avH = small ? innerHeight * 0.85 : el.clientHeight - 48, avW = el.clientWidth - 48;
+  let h = avH, w = h / AR; if (w > avW) { w = avW; h = w * AR; }
+  return [Math.floor(w), Math.floor(h)];
+}
+function redrawPoster() { if (P5 && !state.playing) P5.redraw(); updateStats(); }
+
+// ---------------------------------------------------------------- playback & export
+// Normal playback uses a plain <audio> element: it starts reliably on a click and the
+// animation follows its clock. Video export uses Web Audio instead, so the sound can be recorded.
+const audioEl = new Audio();
+audioEl.preservesPitch = true;                                   // speed changes tempo, not pitch
+function voiceUrl(v) { if (!v.url) v.url = URL.createObjectURL(wavBlob(v.buffer)); return v.url; }
+
+function playProgress(v) {
+  if (state.useEl) return clamp((audioEl.currentTime - v.feat.startSec) / v.feat.durSec, 0, 1);
+  return clamp((actx().currentTime - state.playStart) * state.rate / v.feat.durSec, 0, 1);
+}
+function onPlayEnd() {
+  if (!state.playing) return;
+  const again = P.loop && !state.recDest;                         // never loop while exporting video
+  stop(again); if (again) play();
+}
+
+async function play() {
+  const v = state.voices[state.current]; if (!v) return;
+  if (state.playing) return stop();
+  state.rate = P.speed;
+
+  if (!state.recDest) {                                           // ---- normal playback
+    state.useEl = true;
+    if (audioEl.src !== voiceUrl(v)) audioEl.src = voiceUrl(v);
+    audioEl.playbackRate = state.rate;
+    audioEl.currentTime = v.feat.startSec;
+    audioEl.onended = onPlayEnd;
+    const started = audioEl.play();                               // must be called straight from the click
+    state.playing = true; drawnT = 2; state.capXY = null;         // drawnT = 2 forces a layer restart
+    document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '■ Stop');
+    P5.loop();
+    try { await started; setStatus(''); }
+    catch (e) { stop(); setStatus('The browser blocked the sound — click ▶ Play again'); }
+    return;
+  }
+
+  // ---- video export: Web Audio, routed both to the speakers and into the recording
+  state.useEl = false;
+  let ac = actx();
+  if (ac.state !== 'running') { try { await ac.resume(); } catch (e) {} }
+  const src = ac.createBufferSource(); src.buffer = v.buffer; src.connect(ac.destination); src.connect(state.recDest);
+  src.playbackRate.value = state.rate;
+  src.start(0, v.feat.startSec, v.feat.durSec + 0.1);
+  state.source = src; state.playing = true; state.playStart = ac.currentTime; drawnT = 2;
+  src.onended = onPlayEnd;
+  document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '■ Stop');
+  P5.loop();
+}
+function stop(quiet = false) {
+  if (state.source) { state.source.onended = null; try { state.source.stop(); } catch (e) {} }
+  audioEl.onended = null; audioEl.pause();
+  state.source = null; state.playing = false; P5.noLoop();
+  layerKey = '';                                                  // redraw the complete poster (undo trail fade)
+  if (!quiet) P5.redraw();
+  document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '▶ Play');
+  if (state.onStop) { const f = state.onStop; state.onStop = null; f(); }
+}
+function wavBlob(buf) {
+  const ch = buf.getChannelData(0), sr = buf.sampleRate, n = ch.length, ab = new ArrayBuffer(44 + n * 2), d = new DataView(ab);
+  const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 2, true);
+  d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, clamp(ch[i], -1, 1) * 32767, true);
+  return new Blob([ab], { type: 'audio/wav' });
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function fileBase() { const v = state.voices[state.current]; return `poster_${(v && v.name || 'voice').replace(/\W+/g, '-')}_${P.mode}_v${state.variation}`; }
+
+function exportPNG() {
+  if (!state.voices.length) return;
+  setStatus('Rendering A3 @ 300 dpi…');
+  setTimeout(() => {
+    const W = 3508, H = 4961, c = document.createElement('canvas'); c.width = W; c.height = H;
+    renderFull(c.getContext('2d'), W, H);
+    c.toBlob(b => { download(b, fileBase() + '.png'); setStatus(''); }, 'image/png');
+  }, 30);
+}
+
+function exportVideo() {
+  if (!state.voices.length || state.playing) return;
+  const ac = actx(), dest = ac.createMediaStreamDestination();
+  const stream = P5.canvas.captureStream(30); stream.addTrack(dest.stream.getAudioTracks()[0]);
+  const type = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : {});
+  const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => { download(new Blob(chunks, { type: rec.mimeType }), fileBase() + (rec.mimeType.includes('mp4') ? '.mp4' : '.webm')); setStatus(''); };
+  state.recDest = dest; setStatus('Recording video…');
+  rec.start();
+  state.onStop = () => { state.recDest = null; setTimeout(() => rec.stop(), 700); };
+  play();
+}
+
+// ---------------------------------------------------------------- transcript: Whisper in the browser + word timings
+// Whisper (OpenAI's speech model, run locally with transformers.js) transcribes any voice — recordings, uploads, the demo —
+// and returns a time for every word. The model is downloaded once (tiny ≈ 40 MB, base ≈ 80 MB, small ≈ 250 MB) and cached by
+// the browser; it runs in a background worker so the page stays responsive. Nothing leaves the computer.
+const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+const ASR_MODELS = { tiny: 'onnx-community/whisper-tiny_timestamped', base: 'onnx-community/whisper-base_timestamped', small: 'onnx-community/whisper-small_timestamped' };
+const ASR_LANG = { 'sv-SE': 'swedish', 'en-US': 'english', auto: null };
+let asrWorker = null, asrJob = 0;
+function asrWorkerGet() {
+  if (asrWorker) return asrWorker;
+  const code = `let asr = null, key = '';
+self.onmessage = async e => {
+  const { id, audio, model, language } = e.data;
+  try {
+    const T = await import('${ASR_LIB}');
+    T.env.allowLocalModels = false;
+    if (!asr || key !== model) {
+      asr = await T.pipeline('automatic-speech-recognition', model, { dtype: 'q8', device: 'wasm',
+        progress_callback: p => { if (p.status === 'progress') self.postMessage({ id, file: p.file, loaded: p.loaded, total: p.total }); } });
+      key = model;
+    }
+    self.postMessage({ id, stage: 'transcribing' });
+    const opts = { task: 'transcribe', return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 };
+    if (language) opts.language = language;
+    self.postMessage({ id, result: await asr(audio, opts) });
+  } catch (err) { self.postMessage({ id, error: String((err && err.message) || err) }); }
+};`;
+  asrWorker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' });
+  return asrWorker;
+}
+async function transcribeVoice(v) {
+  if (!v) return;
+  const id = ++asrJob, w = asrWorkerGet(), files = {};
+  const audio = Float32Array.from(await toMono16k(v.buffer));            // a copy we can hand to the worker
+  setStatus('Loading the speech model…');
+  const res = await new Promise((resolve, reject) => {
+    w.onmessage = e => { const m = e.data; if (m.id !== id) return;
+      if (m.file) { files[m.file] = [m.loaded, m.total]; let a = 0, b = 0; for (const f in files) { a += files[f][0]; b += files[f][1]; }
+        setStatus(`Downloading the speech model (first time only) ${Math.round(a / 1e6)} / ${Math.round(b / 1e6)} MB`); }
+      else if (m.stage) setStatus('Transcribing…');
+      else if (m.error) reject(new Error(m.error)); else if (m.result) resolve(m.result); };
+    w.postMessage({ id, audio, model: ASR_MODELS[P.asrModel] || ASR_MODELS.base, language: ASR_LANG[P.lang] ?? null }, [audio.buffer]);
+  });
+  const words = (res.chunks || []).map(c => ({ w: c.text.trim(), t0: c.timestamp[0], t1: c.timestamp[1] ?? c.timestamp[0] + 0.3 })).filter(x => x.w);
+  v.transcript = words.length ? words.map(x => x.w).join(' ') : (res.text || '').trim();
+  v.words = words; v.wordsText = v.transcript; v.wordsSrc = 'whisper';
+  refreshVoiceUI(); redrawPoster(); saveMeta(v); setStatus(words.length ? '' : 'No speech found');
+}
+async function transcribeCurrent() {
+  const v = state.voices[state.current]; if (!v) return;
+  const b = $('btnTranscribe'); b.disabled = true;
+  try { await transcribeVoice(v); }
+  catch (e) { console.warn(e); setStatus('Transcription failed — ' + e.message.slice(0, 80)); }
+  b.disabled = false;
+}
+
+// word timings for a voice: [{ w, t0, t1 }] in seconds of its audio. Whisper's timings are used while the transcript is
+// unchanged (an edit with the same number of words keeps them); otherwise the transcript is aligned to the audio: every
+// word's syllables (vowel groups) are matched, in order, to the syllable peaks found in the sound. Live Chrome results
+// add the time window each phrase was heard in.
+const sylCount = w => Math.max(1, (w.toLowerCase().match(/[aeiouyåäöæøéèáàüïœ]+/g) || []).length);
+function voiceWords(v) {
+  if (!v) return [];
+  const text = (v.transcript || '').trim(), toks = text.split(/\s+/).filter(Boolean);
+  if (!toks.length) return [];
+  if (v.words && v.words.length) {
+    if (v.wordsText === text) return v.words;
+    if (v.words.length === toks.length) return toks.map((w, i) => ({ ...v.words[i], w }));
+  }
+  if (v._al && v._al.text === text) return v._al.words;
+  const F = v.feat, t0 = F.startSec, words = [];
+  const segs = v.liveSegs && v.liveSegs.length && v.liveSegs.map(s => s.text).join(' ').trim() === text ? v.liveSegs : [{ text, a: t0, b: t0 + F.durSec }];
+  for (const sg of segs) words.push(...alignWords(F, sg.text.split(/\s+/).filter(Boolean), Math.max(t0, sg.a), Math.min(t0 + F.durSec, sg.b)));
+  v._al = { text, words }; return words;
+}
+function alignWords(F, toks, a, b) {
+  if (!toks.length) return [];
+  const fr = t => clamp(Math.round((t - F.startSec) * FPS), 0, F.N - 1), tOf = i => F.startSec + i / FPS;
+  let i0 = fr(a), i1 = fr(b); while (i0 < i1 && F.silent[i0]) i0++; while (i1 > i0 && F.silent[i1]) i1--;
+  // 1. speech segments: voiced runs split at pauses of ≥ 0.2 s
+  const segs = []; let cur = null, gap = 0;
+  for (let i = i0; i <= i1; i++) {
+    if (!F.silent[i]) { if (!cur || gap >= 10) { cur = { s: i, e: i, fr: [] }; segs.push(cur); } cur.e = i; cur.fr.push(i); gap = 0; }
+    else gap++;
+  }
+  if (!segs.length) segs.push({ s: i0, e: i1, fr: [i0] });
+  // 2. split the words over the segments so that each segment's syllables fit its length (dynamic programming)
+  const n = toks.length, m = segs.length, syl = toks.map(sylCount), cs = [0];
+  for (let j = 0; j < n; j++) cs.push(cs[j] + syl[j]);
+  // a segment's capacity in syllables: half from its length, half from the syllable peaks heard in it
+  segs.forEach(g => g.pk = g.fr.reduce((x, i) => x + F.onset[i], 0));
+  const totDur = segs.reduce((x, g) => x + g.fr.length, 0), totPk = segs.reduce((x, g) => x + g.pk, 0);
+  segs.forEach(g => g.cap = cs[n] * (0.5 * g.fr.length / totDur + 0.5 * (totPk ? g.pk / totPk : g.fr.length / totDur)));
+  const cost = (j0, j1, g) => { const c = segs[g].cap, sy = cs[j1] - cs[j0];
+    return j1 === j0 ? Math.min(0.3 * c * c, 3) : (sy - c) ** 2 / Math.max(c, 1); };
+  const D = Array.from({ length: m + 1 }, () => new Float64Array(n + 1).fill(Infinity)), back = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+  D[0][0] = 0;
+  for (let g = 1; g <= m; g++) for (let j = 0; j <= n; j++) for (let i = 0; i <= j; i++) {
+    const c = D[g - 1][i] + cost(i, j, g - 1); if (c < D[g][j]) { D[g][j] = c; back[g][j] = i; }
+  }
+  const parts = []; for (let g = m, j = n; g > 0; g--) { const i = back[g][j]; parts.unshift([i, j]); j = i; }
+  // 3. inside a segment, words take time in proportion to their syllables
+  const out = [];
+  parts.forEach(([j0, j1], g) => { const f = segs[g].fr, tot = cs[j1] - cs[j0];
+    for (let j = j0; j < j1; j++) {
+      const q0 = (cs[j] - cs[j0]) / tot, q1 = (cs[j + 1] - cs[j0]) / tot;
+      const at = q => f[Math.min(f.length - 1, Math.floor(q * f.length))];
+      out.push({ w: toks[j], t0: tOf(at(q0)), t1: tOf(Math.min(segs[g].e + 1, at(q1) + (j === j1 - 1 ? 1 : 0))) });
+    } });
+  return out;
+}
+
+// ---------------------------------------------------------------- recording (mic + optional live transcript)
+let micRec = null;
+async function toggleRecord() {
+  const btns = document.querySelectorAll('#btnRec, #btnRec2');
+  const btn = { classList: { add: c => btns.forEach(b => b.classList.add(c)), remove: c => btns.forEach(b => b.classList.remove(c)) },
+    set textContent(t) { btns.forEach(b => b.textContent = t); } };
+  if (micRec) { micRec.stop(); return; }
+  stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { setStatus('Microphone blocked — open via http://localhost'); return; }
+  const chunks = []; let transcript = '';
+  micRec = new MediaRecorder(stream);
+  const micRec_type = micRec.mimeType;
+  micRec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  // live transcript (Chrome): interim results tell when a phrase started, finals when it ended → a time window per phrase;
+  // the recogniser stops by itself after a pause, so it is restarted for as long as the recording runs
+  const SRec = window.SpeechRecognition || window.webkitSpeechRecognition; let sr = null, recording = true;
+  const segs = [], tRec0 = performance.now(), now = () => (performance.now() - tRec0) / 1000; let segStart = null;
+  if (SRec) { sr = new SRec(); sr.lang = P.lang === 'auto' ? (navigator.language || 'en-US') : P.lang; sr.continuous = true; sr.interimResults = true;
+    sr.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (segStart === null) segStart = now();
+      if (e.results[i].isFinal) { const tx = e.results[i][0].transcript.trim(); if (tx) { transcript += tx + ' '; segs.push({ text: tx, a: segStart - 0.9, b: now() - 0.2 }); } segStart = null; } } };
+    sr.onend = () => { if (recording) try { sr.start(); } catch (e) {} };
+    try { sr.start(); } catch (e) {} }
+  micRec.onstop = async () => {
+    clearInterval(timer);
+    recording = false; stream.getTracks().forEach(t => t.stop()); if (sr) try { sr.stop(); } catch (e) {}
+    btn.classList.remove('on'); btn.textContent = '● Record'; micRec = null;
+    // wait until speech recognition has fully released the mic (and the output device has switched back)
+    await new Promise(r => { if (!sr) return setTimeout(r, 300); sr.onend = () => setTimeout(r, 300); setTimeout(r, 2000); });
+    try {
+      resetAudio();
+      const buf = await actx().decodeAudioData(await new Blob(chunks, { type: micRec_type }).arrayBuffer());
+      await addVoice(buf, `Recording ${state.voices.length + 1}`, transcript.trim());
+      const nv = state.voices[state.current]; nv.liveSegs = segs;
+      persistVoice(nv);
+      if (P.asrAuto) transcribeCurrent();
+      if (P.autoplay) play();
+    } catch (e) { setStatus('Recording could not be decoded — try again'); }
+  };
+  micRec.start(); btn.classList.add('on'); btn.textContent = '■ Stop recording';
+  const t0 = Date.now(), note = SRec ? 'transcribing live' : 'no live transcript in this browser';
+  const timer = setInterval(() => setStatus(`● Recording ${((Date.now() - t0) / 1000).toFixed(0)} s — ${note}`), 250);
+}
+
+// ---------------------------------------------------------------- UI wiring
+{ const vs = document.getElementById('verSel'), here = location.pathname.split('/').pop() || 'index.html';   // version menu
+  if ([...vs.options].some(o => o.value === here)) vs.value = here;
+  vs.onchange = () => { location.href = vs.value; }; }
+const $ = id => document.getElementById(id);
+function refreshVoiceUI() {
+  const sel = $('voiceSel'); sel.innerHTML = '';
+  state.voices.forEach((v, i) => { const o = document.createElement('option'); o.value = i; o.textContent = v.name; sel.appendChild(o); });
+  sel.value = state.current;
+  const v = state.voices[state.current];
+  $('vName').value = v ? v.name : ''; $('vKeyword').value = v ? v.keyword : ''; $('vTranscript').value = v ? v.transcript : '';
+  updateTimingNote();
+}
+function ipaStats(F) {
+  const ph = phonetics(F), tot = ph.counts.reduce((a, b) => a + b, 0) || 1, names = ['plosive', 'nasal', 'trill', 'tap', 'fricative', 'lat.fric', 'approx', 'lateral'];
+  const mix = [...ph.counts].map((c, m) => [c, names[m]]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(([c, n]) => `${n} ${Math.round(c / tot * 100)}%`).join(' · ');
+  return `\nIPA        ${ipaSequence(F).slice(0, 28).map(o => (o.gap ? ' ' : '') + o.c).join('')}\nmanner     ${mix}`;
+}
+function updateTimingNote() {
+  const v = state.voices[state.current], el = $('wordTiming'); if (!el) return;
+  const text = v && (v.transcript || '').trim();
+  el.textContent = !text ? 'No transcript yet — record in Chrome, type one, or press Transcribe.'
+    : v.words && v.words.length && (v.wordsText === text || v.words.length === text.split(/\s+/).length) ? 'Word timing: from Whisper (per word)'
+    : v.liveSegs && v.liveSegs.length ? 'Word timing: live phrases + syllables (approximate)' : 'Word timing: matched to the syllables (approximate) — Transcribe for exact timing';
+}
+function updateStats() {
+  const v = state.voices[state.current]; if (!v) return;
+  const s = v.feat.stats;
+  $('stats').textContent =
+    `duration   ${s.dur.toFixed(1)} s\nmedian f0  ${s.medHz.toFixed(0)} Hz\nloudness   ${(s.meanLoud * 100).toFixed(0)} %\n` +
+    `brightness ${(s.meanBright * 100).toFixed(0)} %\nsilence    ${(s.silence * 100).toFixed(0)} %\nrate       ${s.rate.toFixed(1)} syl/s\npauses     ${v.feat.pauses.length}` + ipaStats(v.feat);
+  $('varVal').textContent = '#' + state.variation;
+}
+
+document.querySelectorAll('[data-p]').forEach(el => {
+  const key = el.dataset.p;
+  const read = () => {
+    P[key] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? parseFloat(el.value) : el.value;
+    const val = el.previousElementSibling && el.previousElementSibling.querySelector('.val');
+    if (val) val.textContent = el.value;
+  };
+  el._read = read;
+  read(); el.addEventListener('input', () => { read(); syncPanels(); redrawPoster(); });
+});
+function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' : 'none'; $('growthOnly').style.display = P.mode === 'spectro' ? 'none' : '';
+  $('bodiesOnly').style.display = P.mode === 'bodies' ? '' : 'none'; $('fungusOnly').style.display = P.mode === 'fungus' ? '' : 'none';
+  $('shellOnly').style.display = P.mode === 'shell' ? '' : 'none'; $('threeOnly').style.display = P.colorMode === 'three' ? '' : 'none';
+  $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none';
+  $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none'; }
+syncPanels();
+
+// ---------------------------------------------------------------- looks (named presets) + remembered settings
+// A look lists some params; choosing it sets only those. Voices and the variation number aren't params, so
+// a look never touches them. Saved looks and the last-used settings live in localStorage.
+const LOOKS_KEY = 'voice-poster:looks', LAST_KEY = 'voice-poster:settings';
+const store = {
+  get(k, fb) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+// original values = what the HTML controls declare (not what the browser may have restored into them)
+const DEFAULTS = { ...P };
+document.querySelectorAll('[data-p]').forEach(el => {
+  const o = el.tagName === 'SELECT' && ([...el.options].find(o => o.defaultSelected) || el.options[0]);
+  DEFAULTS[el.dataset.p] = el.type === 'checkbox' ? el.defaultChecked : o ? o.value
+    : el.type === 'range' ? parseFloat(el.defaultValue) : el.defaultValue;
+});
+const BUILTIN_LOOKS = [
+  { name: 'Default', settings: DEFAULTS },
+  { name: 'Folded bodies', settings: { mode: 'bloom', growth: 2.5, chaos: 2, tone: 'light' } },
+  { name: 'Soft bodies', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, scatter: 0.7, tone: 'light' } },
+  { name: 'Fungus spiral', settings: { mode: 'fungus', growth: 1.4, chaos: 1, fsPetals: 3, fsDepth: 0.8, fsTwist: 1, tone: 'light' } },
+  { name: 'Shell', settings: { mode: 'shell', growth: 1, chaos: 1, tone: 'light' } },
+  { name: 'Chladni plate', settings: { mode: 'chladni', growth: 1, tone: 'dark', marks: 'dots', colorMode: 'mono' } },
+  { name: 'Forms', settings: { mode: 'forms', growth: 1.15, chaos: 1, tone: 'light' } },
+  { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true } },
+  { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true } },
+  { name: 'Sound colour grain', settings: { marks: 'dots', colorMode: 'sound', ipaLine: true } },
+  { name: 'Fungus curl', settings: { mode: 'fungus', growth: 1.5, chaos: 1, fsPetals: 2, fsDepth: 0.9, fsTwist: 1, tone: 'light' } },
+];
+const loadLooks = () => { const l = store.get(LOOKS_KEY, []); return Array.isArray(l) ? l.filter(x => x && x.name && x.settings) : []; };
+let savedLooks = loadLooks();
+let currentLook = '';                                   // 'b:<name>' built-in, 's:<name>' saved, '' = custom
+function findLook(id) {
+  const k = id.indexOf(':'); if (k < 0) return null;
+  const name = id.slice(k + 1), list = id.slice(0, k) === 'b' ? BUILTIN_LOOKS : savedLooks;
+  return list.find(l => l.name === name) || null;
+}
+function setParam(key, value) {
+  if (!(key in P) || value == null) return;
+  document.querySelectorAll(`[data-p="${key}"]`).forEach(el => {
+    if (el.type === 'checkbox') el.checked = !!value;
+    else if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(value))) return;
+    else el.value = value;
+    el._read();
+  });
+}
+function applySettings(s, redraw = true) {
+  Object.keys(s).forEach(k => setParam(k, s[k]));
+  syncPanels(); syncTheme(); if (redraw) redrawPoster();
+}
+const saveLast = () => store.set(LAST_KEY, { settings: P, look: currentLook });
+function refreshLookUI() {
+  const sel = $('lookSel'); sel.innerHTML = '';
+  const opt = (parent, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; parent.appendChild(o); return o; };
+  opt(sel, '', '— Custom —').disabled = true;
+  const group = (label, list, kind) => { if (!list.length) return; const g = document.createElement('optgroup'); g.label = label;
+    list.forEach(l => opt(g, kind + ':' + l.name, l.name)); sel.appendChild(g); };
+  group('Built-in', BUILTIN_LOOKS, 'b'); group('Saved', savedLooks, 's');
+  if (!findLook(currentLook)) currentLook = '';
+  sel.value = currentLook;
+  $('btnDelLook').disabled = !currentLook.startsWith('s:');
+}
+$('lookSel').onchange = e => {
+  const l = findLook(e.target.value); if (!l) return;
+  currentLook = e.target.value; applySettings(l.settings); saveLast(); refreshLookUI();
+};
+$('btnSaveLook').onclick = () => {
+  let name = prompt('Name for this look:'); if (name == null || !(name = name.trim())) return;
+  if (BUILTIN_LOOKS.some(l => l.name.toLowerCase() === name.toLowerCase())) { alert(`“${name}” is a built-in look — pick another name.`); return; }
+  savedLooks = loadLooks();                             // pick up looks saved in other tabs
+  const i = savedLooks.findIndex(l => l.name === name);
+  if (i >= 0 && !confirm(`Replace the saved look “${name}”?`)) return;
+  const look = { name, settings: { ...P } };
+  if (i >= 0) savedLooks[i] = look; else savedLooks.push(look);
+  store.set(LOOKS_KEY, savedLooks); currentLook = 's:' + name; saveLast(); refreshLookUI();
+};
+$('btnDelLook').onclick = () => {
+  const l = currentLook.startsWith('s:') && findLook(currentLook);
+  if (!l || !confirm(`Delete the look “${l.name}”? Current settings stay as they are.`)) return;
+  savedLooks = loadLooks().filter(x => x.name !== l.name);
+  store.set(LOOKS_KEY, savedLooks); currentLook = ''; saveLast(); refreshLookUI();
+};
+addEventListener('storage', e => { if (e.key === LOOKS_KEY) { savedLooks = loadLooks(); refreshLookUI(); } });
+// any manual change → "custom" + remember it (runs after the listener above has updated P)
+document.querySelectorAll('[data-p]').forEach(el => el.addEventListener('input', () => {
+  if (currentLook) { currentLook = ''; refreshLookUI(); }
+  saveLast();
+}));
+// ---- 3-colour themes: a preset fills the three colour pickers; editing a picker shows "Custom"
+const themeSel = $('themeSel');
+Object.keys(THEMES).concat(['Custom']).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; themeSel.appendChild(o); });
+function syncTheme() { const cur = threeCols().join().toLowerCase();
+  themeSel.value = Object.keys(THEMES).find(n => THEMES[n].join().toLowerCase() === cur) || 'Custom'; }
+themeSel.onchange = () => { const t = THEMES[themeSel.value]; if (!t) return;
+  applySettings({ col1: t[0], col2: t[1], col3: t[2] }); if (currentLook) { currentLook = ''; refreshLookUI(); } saveLast(); };
+['col1', 'col2', 'col3'].forEach(k => document.querySelector(`[data-p=${k}]`).addEventListener('input', syncTheme));
+syncTheme();
+
+// restore the last-used settings (saved by any version) — a bad saved value must never stop the page from working
+const last = store.get(LAST_KEY, null);
+try {
+  if (last && last.settings && typeof last.settings === 'object') { applySettings(last.settings, false); currentLook = typeof last.look === 'string' ? last.look : ''; }
+  else currentLook = 'b:Default';
+} catch (e) { console.warn('could not restore the saved settings', e); currentLook = ''; }
+refreshLookUI(); syncTheme();
+
+
+$('btnUpload').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  for (const f of e.target.files) {
+    try { const buf = await actx().decodeAudioData(await f.arrayBuffer()); await addVoice(buf, f.name.replace(/\.[^.]+$/, '')); persistVoice(state.voices[state.current]);
+      if (P.asrAuto) await transcribeCurrent(); }
+    catch (err) { setStatus(`Could not read ${f.name}`); }
+  }
+  e.target.value = '';
+};
+$('btnRec').onclick = toggleRecord;
+$('btnRec2').onclick = toggleRecord;
+$('btnPlay2').onclick = play;
+$('btnWav').onclick = () => { const v = state.voices[state.current]; if (v) download(wavBlob(v.buffer), `${(v.name || 'voice').replace(/\W+/g, '-')}.wav`); };
+$('btnDemo').onclick = () => addVoice(demoBuffer(), 'Demo voice', 'design är att lyssna på det som ännu inte finns');
+$('voiceSel').onchange = e => { stop(); state.current = +e.target.value; refreshVoiceUI(); redrawPoster(); };
+$('vName').oninput = e => { const v = state.voices[state.current]; if (v) { v.name = e.target.value; const o = $('voiceSel').options[state.current]; if (o) o.textContent = v.name; redrawPoster(); saveMeta(v); } };
+$('vKeyword').oninput = e => { const v = state.voices[state.current]; if (v) { v.keyword = e.target.value; redrawPoster(); saveMeta(v); } };
+$('vTranscript').oninput = e => { const v = state.voices[state.current]; if (v) { v.transcript = e.target.value; updateTimingNote(); redrawPoster(); saveMeta(v); } };
+$('btnTranscribe').onclick = transcribeCurrent;
+$('btnSuggest').onclick = () => { const v = state.voices[state.current]; if (v) { v.keyword = suggestKeyword(v.transcript); $('vKeyword').value = v.keyword; redrawPoster(); saveMeta(v); } };
+$('btnDel').onclick = async () => {
+  const v = state.voices[state.current]; if (!v) return;
+  if (v.id && !confirm(`Delete “${v.name}”? It is also removed from the pitch stage.`)) return;
+  if (v.id && window.VoiceStore) try { await VoiceStore.remove(v.id); } catch (e) {}
+  dropVoice(state.current);
+};
+$('varPrev').onclick = () => { state.variation = Math.max(0, state.variation - 1); redrawPoster(); };
+$('varNext').onclick = () => { state.variation++; redrawPoster(); };
+$('varShuffle').onclick = () => { state.variation = Math.floor(Math.random() * 9999); redrawPoster(); };
+$('btnPlay').onclick = play;
+$('btnPng').onclick = exportPNG;
+$('btnVideo').onclick = exportVideo;
+addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  if (e.key === 's') $('varShuffle').click();
+});
+
+// fonts must be loaded before canvas can use them
+Promise.all(['Inter', 'Space Grotesk', 'JetBrains Mono', 'Instrument Serif'].flatMap(f => [400, 700].map(w => document.fonts.load(`${w} 40px "${f}"`)))
+  .concat([300, 400, 600, 800].map(w => document.fonts.load(`${w} 40px "Noto Sans"`, IPA_ALL))))
+  .finally(async () => { await addVoice(demoBuffer(), 'Demo voice', 'design är att lyssna på det som ännu inte finns'); await loadStored(); });
+</script>
+</body>
+</html>

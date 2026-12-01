@@ -61,6 +61,7 @@
       <h1>Voice → Poster</h1>
       <select id="verSel" title="Earlier versions, to compare">
         <option value="index.html">Current</option>
+        <option value="v11-chladni.html">v11 chladni</option>
         <option value="v10-captions.html">v10 captions</option>
         <option value="v9-ipa-mix.html">v9 IPA mix</option>
         <option value="v8-ipa.html">v8 IPA</option>
@@ -134,6 +135,7 @@
         <option value="fungus">Fungus / flower — grows out from a clear centre</option>
         <option value="shell">Shell / horn — 3D, travels through space</option>
         <option value="forms">Forms — abstract soft 3D bodies in space</option>
+        <option value="chladni">Chladni — sand on a plate vibrating with the voice</option>
         <option value="spectro">Spectrogram — frequency over time</option>
       </select>
       <label>Variation <span class="val" id="varVal">#0</span></label>
@@ -161,6 +163,59 @@
       <input type="range" data-p="pitchAmp" min="0" max="3" step="0.01" value="1">
       <label>Width (loudness) <span class="val"></span></label>
       <input type="range" data-p="weight" min="0.1" max="3" step="0.01" value="1">
+      </div>
+      <div id="chladniOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Chladni plate</p>
+      <label>Plate</label>
+      <select data-p="chPlate">
+        <option value="square">Square</option>
+        <option value="poster">Poster format (1 : √2)</option>
+      </select>
+      <label>Material</label>
+      <select data-p="chMaterial">
+        <option value="brass">Brass (ν 0.34)</option>
+        <option value="steel">Steel (ν 0.29)</option>
+        <option value="aluminium">Aluminium (ν 0.33)</option>
+        <option value="glass">Glass (ν 0.22)</option>
+      </select>
+      <label>Plate size → lowest note (Hz; bigger plate = lower = more lines) <span class="val"></span></label>
+      <input type="range" data-p="chF1" min="15" max="400" step="1" value="60">
+      <label>Resonance sharpness (Q) <span class="val"></span></label>
+      <input type="range" data-p="chQ" min="5" max="300" step="1" value="60">
+      <label>Driven at</label>
+      <select data-p="chDrive">
+        <option value="centre">Centre — shaker, like a lab plate</option>
+        <option value="edge">Edge — bowed, like Chladni's violin bow</option>
+        <option value="corner">Corner</option>
+      </select>
+      <label>Pattern</label>
+      <select data-p="chMemory">
+        <option value="live">Real time — modes ring and fade, sand keeps moving</option>
+        <option value="whole">The whole voice at once (average)</option>
+      </select>
+      <label>Resonances at once (1 = clean figure of the strongest note) <span class="val"></span></label>
+      <input type="range" data-p="chRes" min="1" max="10" step="1" value="1">
+      <label>Exposure</label>
+      <select data-p="chExposure">
+        <option value="final">Final — the sand left on the plate (playback shows it moving)</option>
+        <option value="long">Long exposure — every figure the voice drew</option>
+      </select>
+      <label>Volume (how hard the voice shakes the plate) <span class="val"></span></label>
+      <input type="range" data-p="chGain" min="1.2" max="30" step="0.1" value="6">
+      <label>Hops per frame (sand speed) <span class="val"></span></label>
+      <input type="range" data-p="chHops" min="1" max="12" step="1" value="3">
+      <label>Sand (thousand grains) <span class="val"></span></label>
+      <input type="range" data-p="chSand" min="5" max="150" step="1" value="45">
+      <label>Hop length <span class="val"></span></label>
+      <input type="range" data-p="chHop" min="0.2" max="3" step="0.01" value="1">
+      <label>Drift toward the still lines (sand finds them faster) <span class="val"></span></label>
+      <input type="range" data-p="chDrift" min="0" max="2" step="0.01" value="1">
+      <label>Creep toward the still line (thinner lines) <span class="val"></span></label>
+      <input type="range" data-p="chCreep" min="0" max="3" step="0.01" value="1">
+      <label class="inline"><input type="checkbox" data-p="chFall" checked> Sand falls off the free edges</label>
+      <label class="inline"><input type="checkbox" data-p="chPowder"> Fine powder — gathers at the antinodes (Faraday)</label>
+      <label class="inline"><input type="checkbox" data-p="chEdge" checked> Show the plate's edge</label>
+      <p class="sub" style="margin:8px 0 0">Free-edged plate, modes by Rayleigh–Ritz (Ritz 1909); the voice's harmonics excite the modes they hit; sand leaves the moving parts and settles on the still nodal lines. Growth = plate size on the sheet.</p>
       </div>
       <div id="formsOnly" style="display:none">
       <p class="sub" style="margin:12px 0 0">Forms (3D)</p>
@@ -512,6 +567,8 @@ const P = {
   // bodies
   bdRound: 1, bdLight: 0.7, bdDrift: 0.6, bdLayer: 1, bdShadow: 1, bdSoft: 1,
   // fungus / flower
+  chPlate: 'square', chMaterial: 'brass', chF1: 60, chQ: 60, chDrive: 'centre', chMemory: 'live', chSand: 45, chHop: 1, chGain: 6, chHops: 3, chCreep: 1, chDrift: 1, chExposure: 'final', chRes: 1,
+  chFall: true, chPowder: false, chEdge: true,
   fmThick: 0.4, fmRound: 0.45, fmTilt: 40, fmSpace: 0.7, fmSpread: 0.55, fmPersp: 0.5, fmLight: 0.85, fmAO: 1.2, fmSoft: 1,
   shTurns: 1.6, shExpand: 3, shOpen: 0.3, shTravel: 0.8, shTilt: 35, shRot: 0, shLight: 0.85, shAO: 1, shRibs: 0.35,
   fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
@@ -1424,6 +1481,225 @@ function simForms(F, seed, budget, dots) {
   render3D(F, rng, meshes, budget, dots, { persp, light: P.fmLight, ao: P.fmAO, margin: 0.08, growth: P.growth, floor: 0.1, gamma: 1.5, soft: P.fmSoft });
 }
 
+// --- Organism 7: CHLADNI — sand on a vibrating plate, as in Ernst Chladni's experiments (1787).
+// Physics, not the usual cos·cos shortcut:
+//  · Plate: thin plate with FREE edges (Kirchhoff plate theory). Its vibration modes are found with the Rayleigh–Ritz
+//    method using products of free–free beam functions (Ritz 1909 — the first correct explanation of Chladni's figures).
+//    Checked against Leissa (1969) for a free square plate: λ = 13.47, 19.6, 24.3, 34.8, 61.1 … (here within 0.5 %).
+//    Poisson's ratio comes from the material.
+//  · Drive: the plate is excited at the centre (a shaker, as on a lab Chladni plate), at an edge (Chladni's violin bow) or
+//    at a corner; a mode is only excited in proportion to how much it moves at that point.
+//  · The voice: every mode is a resonator (frequency fₖ = plate fundamental × λₖ/λ₁, sharpness Q) driven by the voice's
+//    spectrum — the harmonics of the voice light up the modes they hit.
+//  · Sand: grains hop where the plate moves (only where it moves hard enough to lift them — the "lift threshold", plate
+//    acceleration > g), so they wander off the moving parts and settle on the nodal lines, where the plate stands still.
+//    Grains that hop off a free edge fall off. Fine powder (lycopodium) instead gathers at the antinodes (Faraday 1831,
+//    air currents) — an option.
+const BEAM_ROOTS = [4.730040745, 7.853204624, 10.995607838, 14.137165491, 17.278759657, 20.420352245, 23.561944902, 26.703537555, 29.845130209, 32.986722863, 36.128315516, 39.269908170];
+function beamFn(n, x) {                                 // free–free beam function n and its two derivatives at x ∈ [0,1]
+  if (n === 0) return [1, 0, 0];
+  if (n === 1) return [Math.sqrt(3) * (2 * x - 1), 2 * Math.sqrt(3), 0];
+  const b = BEAM_ROOTS[n - 2], sb = Math.sin(b), cb = Math.cos(b), eb = Math.exp(-b);
+  const den = (1 - eb * eb) / 2 - sb * eb, sig = ((1 + eb * eb) / 2 - cb * eb) / den;   // written to avoid cancellation
+  const ep = (cb - sb - eb) * Math.exp(b * (x - 1)) / den, em = Math.exp(-b * x) * (1 + sig), c = Math.cos(b * x), s = Math.sin(b * x);
+  return [c - sig * s + (em + ep) / 2, b * (-s - sig * c + (-em + ep) / 2), b * b * (-c + sig * s + (em + ep) / 2)];
+}
+function jacobiEig(A, n) {                              // symmetric eigen-decomposition (cyclic Jacobi)
+  const a = Float64Array.from(A), v = new Float64Array(n * n); for (let i = 0; i < n; i++) v[i * n + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p * n + q] ** 2;
+    if (off < 1e-18) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p * n + q]; if (Math.abs(apq) < 1e-14) continue;
+      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const x = a[k * n + p], y = a[k * n + q]; a[k * n + p] = c * x - s * y; a[k * n + q] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = a[p * n + k], y = a[q * n + k]; a[p * n + k] = c * x - s * y; a[q * n + k] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = v[k * n + p], y = v[k * n + q]; v[k * n + p] = c * x - s * y; v[k * n + q] = s * x + c * y; }
+    }
+  }
+  return { val: Array.from({ length: n }, (_, i) => a[i * n + i]), vec: v };
+}
+// plate 1 × asp (asp = height / width); returns the elastic modes sampled on a GX × GY grid (cached)
+const plateCache = {};
+function chladniPlate(asp, nu) {
+  const key = asp.toFixed(4) + '|' + nu; if (plateCache[key]) return plateCache[key];
+  const NB = 12, S = 3000, h = 1 / S, n = NB * NB, X = [];
+  for (let i = 0; i < NB; i++) { const f = new Float64Array(S + 1), d1 = new Float64Array(S + 1), d2 = new Float64Array(S + 1);
+    for (let k = 0; k <= S; k++) { const r = beamFn(i, k * h); f[k] = r[0]; d1[k] = r[1]; d2[k] = r[2]; }
+    let nr = 0; for (let k = 0; k <= S; k++) nr += f[k] * f[k] * (k === 0 || k === S ? 0.5 : 1) * h; nr = Math.sqrt(nr);
+    for (let k = 0; k <= S; k++) { f[k] /= nr; d1[k] /= nr; d2[k] /= nr; } X.push([f, d1, d2]); }
+  const I = (u, w) => { let s = 0; for (let k = 0; k <= S; k++) s += u[k] * w[k] * (k === 0 || k === S ? 0.5 : 1); return s * h; };
+  const M = (a, b2) => Array.from({ length: NB }, (_, i) => Array.from({ length: NB }, (_, k) => I(X[i][a], X[k][b2])));
+  const I00 = M(0, 0), I11 = M(1, 1), I22 = M(2, 2), I02 = M(0, 2), b = asp, K = new Float64Array(n * n);
+  for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) for (let k = 0; k < NB; k++) for (let l = 0; l < NB; l++)   // bending energy
+    K[(i * NB + j) * n + k * NB + l] = I22[i][k] * I00[j][l] + I00[i][k] * I22[j][l] / b ** 4
+      + nu * (I02[i][k] * I02[l][j] + I02[k][i] * I02[j][l]) / b ** 2 + 2 * (1 - nu) * I11[i][k] * I11[j][l] / b ** 2;
+  const { val, vec } = jacobiEig(K, n);
+  const order = val.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]).slice(3, 3 + 90);   // drop the 3 rigid-body modes
+  const GX = 112, GY = Math.round(GX * asp), bx = [], by = [];
+  for (let i = 0; i < NB; i++) { bx.push(Float64Array.from({ length: GX }, (_, g) => beamFn(i, (g + 0.5) / GX)[0]));
+    by.push(Float64Array.from({ length: GY }, (_, g) => beamFn(i, (g + 0.5) / GY)[0])); }
+  const nrm = i => { let s = 0; for (let k = 0; k <= S; k++) s += X[i][0][k] ** 2 * (k === 0 || k === S ? 0.5 : 1); return Math.sqrt(s * h); };
+  const scale = Array.from({ length: NB }, (_, i) => 1 / nrm(i));
+  const modes = order.map(([v, col]) => {
+    const shape = new Float32Array(GX * GY), T = new Float64Array(NB * GY);
+    for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) { const c = vec[(i * NB + j) * n + col] * scale[i] * scale[j]; if (!c) continue;
+      for (let g = 0; g < GY; g++) T[i * GY + g] += c * by[j][g]; }
+    let mx = 0;
+    for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) { let s2 = 0; for (let i = 0; i < NB; i++) s2 += bx[i][gx] * T[i * GY + gy];
+      shape[gy * GX + gx] = s2; mx = Math.max(mx, Math.abs(s2)); }
+    for (let q = 0; q < shape.length; q++) shape[q] /= mx;                 // shapes scaled to ±1; × mx = mass-normalised
+    return { lam: Math.sqrt(Math.max(0, v)), shape, mx };
+  });
+  return (plateCache[key] = { asp, GX, GY, modes });
+}
+let chladniPlay = null;                                                   // sand positions over time, for playback (see getDots)
+const MATERIALS = { brass: 0.34, steel: 0.29, aluminium: 0.33, glass: 0.22 };
+// Driven at point x_d, the plate's response to a tone near frequency f is w(x) = Σₖ Hₖ(f) φₖ(x_d) φₖ(x). Modes with the
+// same frequency (the symmetric pairs of a square plate) respond together, in phase: they act as ONE resonance with the
+// shape ψ(x) = Σ φₖ(x_d) φₖ(x) (mass-normalised φ). That combination is what fixes the figure you actually see.
+function chladniGroups(plate, dp) {
+  const key = dp.join(); plate.groups = plate.groups || {}; if (plate.groups[key]) return plate.groups[key];
+  const { GX, GY, modes } = plate, G = GX * GY, asp = plate.asp, out = [];
+  const at = (sh, u, v) => { const gx = clamp(u * GX - 0.5, 0, GX - 1.001), gy = clamp(v / asp * GY - 0.5, 0, GY - 1.001), x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, o = y0 * GX + x0;
+    return (sh[o] * (1 - fx) + sh[o + 1] * fx) * (1 - fy) + (sh[o + GX] * (1 - fx) + sh[o + GX + 1] * fx) * fy; };
+  for (let k = 0; k < modes.length;) {
+    let j = k + 1; while (j < modes.length && (modes[j].lam - modes[k].lam) / modes[k].lam < 0.004) j++;
+    const psi = new Float32Array(G); let lam = 0;
+    for (let m = k; m < j; m++) { const md = modes[m], c = at(md.shape, dp[0], dp[1] * asp) * md.mx * md.mx; lam += md.lam / (j - k);
+      for (let q = 0; q < G; q++) psi[q] += c * md.shape[q]; }
+    let mx = 0; for (let q = 0; q < G; q++) mx = Math.max(mx, Math.abs(psi[q]));
+    out.push({ lam, psi, psi2: psi.map(v => v * v), mx, n: j - k }); k = j;
+  }
+  const top = Math.max(...out.map(g => g.mx));
+  return (plate.groups[key] = out.filter(g => g.mx > top * 0.02));       // resonances the drive point can't excite are silent
+}
+function simChladni(F, seed, budget, dots) {
+  const rng = mulberry32(seed), N = F.N, HB = WIN / 2, bin = SR / WIN, DT = 1 / FPS;
+  const asp = P.chPlate === 'poster' ? AR : 1, plate = chladniPlate(asp, MATERIALS[P.chMaterial] ?? 0.3), { GX, GY } = plate, G = GX * GY;
+  const dp = P.chDrive === 'edge' ? [0.5, 0.015] : P.chDrive === 'corner' ? [0.015, 0.015] : [0.5, 0.5];
+  const groups = chladniGroups(plate, dp), NG = groups.length;
+  // 1. how strongly the voice excites each resonance, frame by frame. Resonance g rings at f = f₁·λ/λ₁ (f₁ = the plate's
+  //    lowest mode) with half-power bandwidth f/Q. Voiced frames are a harmonic series (h·f0, the measured pitch);
+  //    unvoiced frames are noise (power density at f). At resonance the plate's ACCELERATION — what throws the sand —
+  //    is ∝ force·Q, the same at every frequency.
+  const f1 = P.chF1, lam1 = plate.modes[0].lam, Q = P.chQ, fk = groups.map(g => f1 * g.lam / lam1), bwk = fk.map(f => f / (2 * Q));
+  const exKey = [asp, P.chMaterial, dp.join(), f1, Q].join('|'), cached = F._chex && F._chex.key === exKey;
+  const ex = cached ? F._chex.ex : new Float32Array(N * NG), magAt = (o, f) => { const j = Math.floor(f / bin); if (j < 1 || j >= HB - 1) return 0;
+    return Math.max(F.mag[o + j - 1], F.mag[o + j], F.mag[o + j + 1]); };
+  if (!cached) F._chex = { key: exKey, ex };                              // the excitation doesn't depend on the sand settings
+  for (let i = 0; i < N && !cached; i++) {
+    if (F.silent[i]) continue; const o = i * HB, f0 = F.hz[i];
+    for (let k = 0; k < NG; k++) {
+      if (fk[k] > 7600) continue; let e = 0;
+      if (f0 > 0) { const h0 = Math.max(1, Math.floor((fk[k] - 6 * bwk[k]) / f0)), h1 = Math.ceil((fk[k] + 6 * bwk[k]) / f0);
+        for (let h = h0; h <= h1; h++) { const d = (h * f0 - fk[k]) / bwk[k], m = magAt(o, h * f0); e += m * m / (1 + d * d); } }
+      else { const m = F.mag[o + Math.round(fk[k] / bin)]; e = m * m * Math.min(1, Math.PI * bwk[k] / bin); }
+      ex[i * NG + k] = e;
+    }
+  }
+  // 2. the plate's motion: each resonance rings down with energy time constant τ = Q / (2π f), so it keeps shaking the sand
+  //    a moment after its note stops; resonances at different frequencies add in energy: A(x) = √Σ E_g ψ_g(x)².
+  const maxRes = Math.max(1, Math.round(P.chRes)), live = P.chMemory === 'live', E = new Float32Array(NG), dec = fk.map(f => Math.exp(-DT * 2 * Math.PI * f / Q));
+  const FS = 2, FX = GX * FS, FY = GY * FS, fine = new Float32Array(FX * FY), field = new Float32Array(G), act = [];
+  const dirX = new Float32Array(G), dirY = new Float32Array(G);
+  const ux0 = new Int32Array(FX), ufx = new Float32Array(FX), uy0 = new Int32Array(FY), ufy = new Float32Array(FY);   // 2× finer grid, for fast lookups
+  for (let x = 0; x < FX; x++) { const g = clamp((x + 0.5) / FS - 0.5, 0, GX - 1.001); ux0[x] = Math.floor(g); ufx[x] = g - ux0[x]; }
+  for (let y = 0; y < FY; y++) { const g = clamp((y + 0.5) / FS - 0.5, 0, GY - 1.001); uy0[y] = Math.floor(g); ufy[y] = g - uy0[y]; }
+  const build = w => { act.length = 0; let wmax = 0; for (let k = 0; k < NG; k++) if (w[k] > wmax) wmax = w[k];
+    for (let k = 0; k < NG; k++) if (w[k] > wmax * 2e-3) act.push(k);
+    act.sort((x, y) => w[y] - w[x]); if (act.length > maxRes) act.length = maxRes;
+    field.fill(0); for (const k of act) { const ps = groups[k].psi2, c = w[k]; for (let q = 0; q < G; q++) field[q] += c * ps[q]; }
+    let mx = 0; for (let q = 0; q < G; q++) { const v = Math.sqrt(field[q]); field[q] = v; if (v > mx) mx = v; }
+    for (let y = 0; y < FY; y++) { const fy = ufy[y], r = uy0[y] * GX, o2 = y * FX;
+      for (let x = 0; x < FX; x++) { const fx = ufx[x], o = r + ux0[x];
+        fine[o2 + x] = (field[o] + (field[o + 1] - field[o]) * fx) * (1 - fy) + (field[o + GX] + (field[o + GX + 1] - field[o + GX]) * fx) * fy; } }
+    for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) { const q = y * GX + x;      // unit slope of the motion (coarse grid)
+      const a = field[q + (x < GX - 1 ? 1 : 0)] - field[q - (x > 0 ? 1 : 0)], b = field[q + (y < GY - 1 ? GX : 0)] - field[q - (y > 0 ? GX : 0)], l2 = a * a + b * b;
+      const inv = l2 > 0 ? 1 / Math.sqrt(l2) : 0; dirX[q] = a * inv; dirY[q] = b * inv; }
+    return mx; };
+  // the loud moments of the clip set the scale: Volume = how many times gravity the plate's peak acceleration reaches then
+  const peaks = []; { const Es = new Float32Array(NG);
+    for (let i = 0; i < N; i++) { let pk = 0, mx = 0; for (let k = 0; k < NG; k++) { Es[k] = Es[k] * dec[k] + ex[i * NG + k] * (1 - dec[k]); pk += Es[k] * groups[k].mx ** 2; }
+      if (pk > 0) peaks.push(Math.sqrt(pk)); } }
+  const avg = new Float32Array(NG); if (!live) for (let i = 0; i < N; i++) for (let k = 0; k < NG; k++) avg[k] += ex[i * NG + k] / N;
+  const ref = live ? (percentile(peaks, 0.85) || 1) : build(avg) || 1;
+  const lvl = new Float32Array(N); { for (let i = 0; i < N; i++) { let e = 0; for (let k = 0; k < NG; k++) e += ex[i * NG + k]; lvl[i] = Math.sqrt(e); }
+    const r = percentile(Array.from(lvl).filter(x => x > 0), 0.85) || 1; for (let i = 0; i < N; i++) lvl[i] = Math.min(1.5, lvl[i] / r); }
+  // 3. sand: a grain is thrown where the plate's acceleration beats gravity, hops a random distance that grows with how hard
+  //    it is thrown, and comes to rest where the plate stands still — the nodal lines. Grains that hop past a free edge
+  //    fall off. Fine powder instead drifts toward the antinodes (Faraday's air currents).
+  const np = Math.round(clamp(P.chSand * 1000, 2000, 250000)), px = new Float32Array(np), py = new Float32Array(np);
+  const alive = new Uint8Array(np).fill(1), stuck = new Uint8Array(np), last = new Float32Array(np);
+  for (let k = 0; k < np; k++) { px[k] = rng(); py[k] = rng() * asp; }
+  // the plate is updated every FSTEP analysis frames (60 ms; longer clips a little less often — the sand has time enough)
+  const H = 0.008 * P.chHop, gain = P.chGain, hops = Math.max(1, Math.round(P.chHops)), powder = P.chPowder, FSTEP = Math.max(3, Math.ceil(N / 240));
+  const lastW = new Float32Array(NG); let lastSum = 0, lastN2 = 0;
+  // where the plate sits on the sheet
+  const W = Math.min(0.86, (AR - 0.22) / asp) * P.growth, Hh = W * asp, ox = 0.5 - W / 2, oy = AR / 2 - Hh / 2;
+  // long exposure: like a photograph with the shutter open for the whole recording — every figure the voice draws is kept.
+  // At each moment, sand that has just come to rest (landed in the last ~0.6 s) is recorded where it lies.
+  const longExp = P.chExposure === 'long', dur = F.durSec;
+  let nStrong = 0; for (let i = FSTEP - 1; i < N; i += FSTEP) if (lvl[i] > 0.3) nStrong++;
+  const pSnap = longExp ? clamp(budget * 0.7 / (np * Math.max(1, nStrong) * 0.08), 0, 1) : 0, fresh = 0.8 / dur;
+  const qOf = (x, y) => Math.min(FY - 1, (y / asp * FY) | 0) * FX + Math.min(FX - 1, (x * FX) | 0);
+  // a thrown grain is also kicked sideways, down the slope of the plate at lift-off — away from where it moves most
+  // (why sand finds the nodes quickly instead of only wandering); fine powder is swept the other way by air currents
+  const bias = 0.55 * P.chDrift * (powder ? -1 : 1), creep = 0.25 * P.chCreep * H;
+  for (let i = 0; i < N; i++) {
+    if (live) for (let k = 0; k < NG; k++) E[k] = E[k] * dec[k] + ex[i * NG + k] * (1 - dec[k]);
+    if (i % FSTEP !== FSTEP - 1) continue;
+    let scale;                                                           // field → "times gravity"
+    if (live) {
+      // same mix of resonances as last time (only louder / softer, e.g. a held vowel or a ring-down)? then the field keeps
+      // its shape and only scales — skip the rebuild
+      let sum = 0, dot = 0, n2 = 0; for (let k = 0; k < NG; k++) { sum += E[k]; dot += E[k] * lastW[k]; n2 += E[k] * E[k]; }
+      if (sum <= 0) continue;
+      if (lastSum > 0 && dot / Math.sqrt(n2 * lastN2) > 0.995) scale = gain / ref * Math.sqrt(sum / lastSum);
+      else { if (build(E) <= 0) continue; lastW.set(E); lastSum = sum; lastN2 = n2; scale = gain / ref; }
+    }
+    else { if (lvl[i] <= 0.02) continue; scale = gain * lvl[i] / ref; }
+    const t = (i + 1) / N;
+    for (let k = 0; k < np; k++) {
+      if (!alive[k] || stuck[k]) continue;
+      let x = px[k], y = py[k];
+      for (let s2 = 0; s2 < hops; s2++) {
+        const q = qOf(x, y), acc = fine[q] * scale, qc = ((q / FX | 0) >> 1) * GX + ((q % FX) >> 1);   // acceleration under the grain, in g
+        if (acc <= 1) {
+          if (pSnap && s2 === 0 && lvl[i] > 0.3 && acc < 0.6 && last[k] > 0 && t - last[k] > fresh * 0.25 && t - last[k] < fresh && rng() < pSnap)
+            pushDot(dots, ox + x * W, oy + y * W, 0.0011 * P.dot * (0.6 + 0.6 * rng()), t, 0.35 + 0.35 * rng());
+          // too weak to throw it, but the plate still tilts under it: the grain creeps toward the line where the plate
+          // stands still (why real Chladni lines are thinner than the quiet band)
+          if (acc > 0.02 && creep > 0) { const r = rng(), m = Math.min(1.2 / FX, creep * acc * hops) * (0.5 + r), sg = powder ? -1 : 1, j = ((r * 7.31) % 1 - 0.5) * m;
+            x -= (dirX[qc] * sg * m - dirY[qc] * j); y -= (dirY[qc] * sg * m + dirX[qc] * j); break; }
+          if (!live && lvl[i] >= 1) stuck[k] = 1;
+          break;
+        }
+        const L = H * Math.min(acc - 1, 4);
+        x += ((rng() - 0.5) * 2 - dirX[qc] * bias) * L; y += ((rng() - 0.5) * 2 - dirY[qc] * bias) * L;
+        last[k] = t;
+        if (x < 0 || x > 1 || y < 0 || y > asp) {
+          if (P.chFall) { alive[k] = 0; break; } x = clamp(x, 0, 1 - 1e-6); y = clamp(y, 0, asp - 1e-6); }
+      }
+      px[k] = x; py[k] = y;
+    }
+    if (chladniPlay) { const m = Math.min(np, 7000);                       // playback: where the sand is right now
+      for (let k = 0; k < m; k++) if (alive[k]) pushDot(chladniPlay, ox + px[k] * W, oy + py[k] * W, 0.0011 * P.dot * (0.7 + 0.5 * ((k * 0.618) % 1)), t, 0.8); }
+  }
+  // 4. the sand left on the plate at the end; a grain appears when it came to rest
+  let nAlive = 0; for (let k = 0; k < np; k++) nAlive += alive[k];
+  const per = clamp(Math.round(budget * (longExp ? 0.25 : 0.5) / Math.max(1, nAlive)), 1, 4), js = 0.0025 / Math.sqrt(P.chSand / 45);
+  for (let k = 0; k < np; k++) { if (!alive[k]) continue;
+    for (let r = 0; r < per; r++) pushDot(dots, ox + (px[k] + (rng() - 0.5) * js * (r ? 1 : 0)) * W, oy + (py[k] + (rng() - 0.5) * js * (r ? 1 : 0)) * W,
+      0.0011 * P.dot * (0.6 + 0.6 * rng()), Math.max(1e-4, last[k]), 0.6 + 0.4 * rng()); }
+  if (P.chEdge) {                                                          // the plate's edge, faint
+    const perim = 2 * (W + Hh), m = Math.round(perim * 2500);
+    for (let k = 0; k < m; k++) { let d = rng() * perim, x, y;
+      if (d < W) { x = ox + d; y = oy; } else if ((d -= W) < Hh) { x = ox + W; y = oy + d; } else if ((d -= Hh) < W) { x = ox + W - d; y = oy + Hh; } else { d -= W; x = ox; y = oy + Hh - d; }
+      pushDot(dots, x + (rng() - 0.5) * 0.0015, y + (rng() - 0.5) * 0.0015, 0.0009 * P.dot, 1e-4, 0.25); }
+  }
+}
+
 // --- SPECTROGRAM — frequency (across) over time (along), fully customisable
 const mel = f => 2595 * Math.log10(1 + f / 700), imel = m => 700 * (10 ** (m / 2595) - 1);
 function simSpectro(F, seed, budget, dots) {
@@ -1541,15 +1817,16 @@ const SIM_KEYS = ['layerAll', 'mode', 'growth', 'chaos', 'branch', 'maxBranches'
 let simCache = { key: '', dots: null };
 function getDots() {
   const list = activeVoices();
-  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs') || k.startsWith('sh') || k.startsWith('fm')));
+  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs') || k.startsWith('sh') || k.startsWith('fm') || k.startsWith('ch')));
   const key = JSON.stringify([keys.map(k => P[k]), state.variation, list.map(v => v.uid)]);
   if (simCache.key === key) return simCache.dots;
   const dots = makeDots(), seed = list.length ? seedFor(list) : 1, budget = 260000 * P.density / Math.max(1, list.length);
-  const sim = { growth: simGrowth, bloom: simBloom, bodies: simBodies, fungus: simFungus, shell: simShell, forms: simForms, spectro: simSpectro }[P.mode];
+  chladniPlay = P.mode === 'chladni' && P.chExposure === 'final' ? makeDots() : null;
+  const sim = { growth: simGrowth, bloom: simBloom, bodies: simBodies, fungus: simFungus, shell: simShell, forms: simForms, chladni: simChladni, spectro: simSpectro }[P.mode];
   list.forEach((v, k) => sim(v.feat, seed + k * 101, budget, dots));
   const rng = mulberry32(seed ^ 0xabc);                         // dust: sparse grain over the whole sheet
   for (let k = 0; k < 30000 * P.dust; k++) pushDot(dots, rng(), rng() * AR, 0.0009 * P.dot * (0.5 + rng()), 0, rng() * 0.5);
-  simCache = { key, dots };
+  simCache = { key, dots, playDots: chladniPlay };
   return dots;
 }
 
@@ -2056,7 +2333,9 @@ new p5(p => {
   P5 = p;
   p.setup = () => { const [w, h] = stageSize(); p.createCanvas(w, h).parent('stage'); p.pixelDensity(2); p.noLoop(); };
   p.draw = () => {
-    const list = activeVoices(), col = tone(list[0]), dots = getDots(), W = p.width, H = p.height;
+    const list = activeVoices(), col = tone(list[0]), W = p.width, H = p.height;
+    // Chladni: while playing, the sand itself is shown moving (snapshots that fade); the poster is the sand at the end
+    let dots = getDots(); const sandLive = state.playing && simCache.playDots; if (sandLive) dots = simCache.playDots;
     if (!layer || layer.width !== W || layer.height !== H) { if (layer) layer.remove(); layer = p.createGraphics(W, H); layer.pixelDensity(2); layerKey = ''; }
     const v = state.voices[state.current], playing = state.playing && v;
     let prog = 1, win = 0;
@@ -2068,10 +2347,10 @@ new p5(p => {
       win = P.glow > 0 ? 0.8 * P.glow / v.feat.durSec : 0;      // afterglow window ≈ 0.8 s × glow
     }
     const layerT = prog - win;                                    // the layer holds everything older than the afterglow
-    const key = simCache.key + col.fg + markKey(), lctx = layer.drawingContext;
+    const key = simCache.key + col.fg + markKey() + (sandLive ? '|sand' : ''), lctx = layer.drawingContext;
     if (layerKey !== key || layerT < drawnT) { layer.clear(); drawnT = -1; layerKey = key; }   // restart layer
-    if (playing && P.trail > 0) {                                 // trail fade: erase a little of the old growth each frame
-      lctx.save(); lctx.globalCompositeOperation = 'destination-out'; lctx.globalAlpha = P.trail * 0.06;
+    if (playing && (P.trail > 0 || sandLive)) {                   // trail fade: erase a little of the old growth each frame
+      lctx.save(); lctx.globalCompositeOperation = 'destination-out'; lctx.globalAlpha = (sandLive ? Math.max(P.trail, 0.9) : P.trail) * 0.06;
       lctx.fillRect(0, 0, W, H); lctx.restore();
     }
     if (layerT > drawnT) { drawDots(lctx, dots, W, col.fg, drawnT, layerT); drawnT = layerT; }
@@ -2408,7 +2687,8 @@ document.querySelectorAll('[data-p]').forEach(el => {
 function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' : 'none'; $('growthOnly').style.display = P.mode === 'spectro' ? 'none' : '';
   $('bodiesOnly').style.display = P.mode === 'bodies' ? '' : 'none'; $('fungusOnly').style.display = P.mode === 'fungus' ? '' : 'none';
   $('shellOnly').style.display = P.mode === 'shell' ? '' : 'none'; $('threeOnly').style.display = P.colorMode === 'three' ? '' : 'none';
-  $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none'; }
+  $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none';
+  $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none'; }
 syncPanels();
 
 // ---------------------------------------------------------------- looks (named presets) + remembered settings
@@ -2432,6 +2712,7 @@ const BUILTIN_LOOKS = [
   { name: 'Soft bodies', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, scatter: 0.7, tone: 'light' } },
   { name: 'Fungus spiral', settings: { mode: 'fungus', growth: 1.4, chaos: 1, fsPetals: 3, fsDepth: 0.8, fsTwist: 1, tone: 'light' } },
   { name: 'Shell', settings: { mode: 'shell', growth: 1, chaos: 1, tone: 'light' } },
+  { name: 'Chladni plate', settings: { mode: 'chladni', growth: 1, tone: 'dark', marks: 'dots', colorMode: 'mono' } },
   { name: 'Forms', settings: { mode: 'forms', growth: 1.15, chaos: 1, tone: 'light' } },
   { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true } },
   { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true } },
