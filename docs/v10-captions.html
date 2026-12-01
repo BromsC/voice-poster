@@ -22,6 +22,7 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
   a.btn { background: #2b2b2b; color: var(--text); border: 1px solid #444; border-radius: 6px; padding: 7px 10px; text-decoration: none; }
   a.btn:hover { border-color: #777; }
+  #verSel { width: auto; flex: none; }
   .sub { color: var(--muted); margin: 0 0 12px; }
   fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 10px 12px 12px; }
   legend { color: var(--muted); padding: 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
@@ -58,7 +59,19 @@
   <aside id="panel">
     <div class="head">
       <h1>Voice → Poster</h1>
-      <a class="btn" href="pitch.html">Pitch stage →</a>
+      <select id="verSel" title="Earlier versions, to compare">
+        <option value="index.html">Current</option>
+        <option value="v10-captions.html">v10 captions</option>
+        <option value="v9-ipa-mix.html">v9 IPA mix</option>
+        <option value="v8-ipa.html">v8 IPA</option>
+        <option value="v7-shell.html">v7 shell</option>
+        <option value="v6-fungus.html">v6 fungus</option>
+        <option value="v5-bodies.html">v5 bodies</option>
+        <option value="v4-looks.html">v4 looks</option>
+        <option value="v3-live.html">v3 live</option>
+        <option value="v2-before-live.html">v2</option>
+        <option value="v1-swiss.html">v1 swiss</option>
+      </select>
     </div>
     <p class="sub">Beckmans graduation · spectral growth system</p>
 
@@ -681,7 +694,7 @@ async function addVoice(buffer, name, transcript = '', meta = {}) {
   refreshVoiceUI(); setStatus(''); if (!meta.keep || !state.playing) redrawPoster();
 }
 
-// ---------------------------------------------------------------- shared library (voicestore.js, also used by pitch.html)
+// ---------------------------------------------------------------- shared library (voicestore.js: recordings saved in this browser)
 async function persistVoice(v, source = 'poster') {
   if (!window.VoiceStore || !v) return;
   try { const rec = await VoiceStore.add({ name: v.name, transcript: v.transcript, keyword: v.keyword,
@@ -1742,12 +1755,12 @@ function symColors(F, gp, fi, s) {
 }
 // the transcript for the scattered words: timed words (Whisper / alignment) mapped onto the frames
 function transcriptWords(F, text) {
-  if (F._wt && F._wt.text === text) return F._wt;
-  const v = state.voices.find(x => x.feat === F);
+  const v = state.voices.find(x => x.feat === F), src = v ? v.words : null;
+  if (F._wt && F._wt.text === text && F._wt.src === src) return F._wt;
   if (v && (v.transcript || '').trim() === text.trim()) {
     const tw = voiceWords(v), words = tw.map(w => w.w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || w.w), idx = new Int16Array(F.N);
     for (let i = 0, k = 0; i < F.N; i++) { const t = F.startSec + i / FPS; while (k < tw.length - 1 && tw[k + 1].t0 <= t) k++; idx[i] = k; }
-    if (words.length) return (F._wt = { text, words, idx });
+    if (words.length) return (F._wt = { text, words, idx, src });
   }
   const words = (text || '').split(/\s+/).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
   const idx = new Int16Array(F.N);
@@ -2125,7 +2138,7 @@ async function play() {
     audioEl.currentTime = v.feat.startSec;
     audioEl.onended = onPlayEnd;
     const started = audioEl.play();                               // must be called straight from the click
-    state.playing = true; drawnT = 2;                             // drawnT = 2 forces a layer restart
+    state.playing = true; drawnT = 2; state.capXY = null;         // drawnT = 2 forces a layer restart
     document.querySelectorAll('#btnPlay, #btnPlay2').forEach(b => b.textContent = '■ Stop');
     P5.loop();
     try { await started; setStatus(''); }
@@ -2349,6 +2362,9 @@ async function toggleRecord() {
 }
 
 // ---------------------------------------------------------------- UI wiring
+{ const vs = document.getElementById('verSel'), here = location.pathname.split('/').pop() || 'index.html';   // version menu
+  if ([...vs.options].some(o => o.value === here)) vs.value = here;
+  vs.onchange = () => { location.href = vs.value; }; }
 const $ = id => document.getElementById(id);
 function refreshVoiceUI() {
   const sel = $('voiceSel'); sel.innerHTML = '';
@@ -2441,7 +2457,7 @@ function setParam(key, value) {
 }
 function applySettings(s, redraw = true) {
   Object.keys(s).forEach(k => setParam(k, s[k]));
-  syncPanels(); if (typeof syncTheme === 'function') syncTheme(); if (redraw) redrawPoster();
+  syncPanels(); syncTheme(); if (redraw) redrawPoster();
 }
 const saveLast = () => store.set(LAST_KEY, { settings: P, look: currentLook });
 function refreshLookUI() {
@@ -2481,12 +2497,6 @@ document.querySelectorAll('[data-p]').forEach(el => el.addEventListener('input',
   if (currentLook) { currentLook = ''; refreshLookUI(); }
   saveLast();
 }));
-// restore the last-used settings
-const last = store.get(LAST_KEY, null);
-if (last && last.settings && typeof last.settings === 'object') { applySettings(last.settings, false); currentLook = typeof last.look === 'string' ? last.look : ''; }
-else currentLook = 'b:Default';
-refreshLookUI();
-
 // ---- 3-colour themes: a preset fills the three colour pickers; editing a picker shows "Custom"
 const themeSel = $('themeSel');
 Object.keys(THEMES).concat(['Custom']).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; themeSel.appendChild(o); });
@@ -2496,6 +2506,15 @@ themeSel.onchange = () => { const t = THEMES[themeSel.value]; if (!t) return;
   applySettings({ col1: t[0], col2: t[1], col3: t[2] }); if (currentLook) { currentLook = ''; refreshLookUI(); } saveLast(); };
 ['col1', 'col2', 'col3'].forEach(k => document.querySelector(`[data-p=${k}]`).addEventListener('input', syncTheme));
 syncTheme();
+
+// restore the last-used settings (saved by any version) — a bad saved value must never stop the page from working
+const last = store.get(LAST_KEY, null);
+try {
+  if (last && last.settings && typeof last.settings === 'object') { applySettings(last.settings, false); currentLook = typeof last.look === 'string' ? last.look : ''; }
+  else currentLook = 'b:Default';
+} catch (e) { console.warn('could not restore the saved settings', e); currentLook = ''; }
+refreshLookUI(); syncTheme();
+
 
 $('btnUpload').onclick = () => $('file').click();
 $('file').onchange = async e => {

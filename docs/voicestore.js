@@ -1,8 +1,9 @@
-// Shared voice library for the Beckmans voice tools (index.html + pitch.html).
-// Recordings are kept in IndexedDB, so they survive reloads and show up on both pages
-// (same origin — open both via http://localhost:8137). A BroadcastChannel tells other open tabs about changes.
+// Shared voice library for the Beckmans voice tool (index.html and every vN version page).
+// Recordings are kept in IndexedDB, so they survive reloads and show up on every page of the site
+// (same origin). A BroadcastChannel tells other open tabs about changes.
 //
 // record: { id, name, transcript, keyword, created, dur, source, audio: Blob (mono WAV) }
+//   optional (v10+): words [{ w, t0, t1 }], wordsText, liveSegs — older pages simply ignore them
 (function () {
   const DB = 'beckmans-voices', ST = 'voices';
   let dbp = null;

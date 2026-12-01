@@ -12,16 +12,22 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
   and a one-line note on what to try. Pages takes ~1 min to update; hard-refresh if it looks stale.
 
 ## Iterations
-- `docs/index.html` is the current main tool. `pitch.html` is the pitch stage.
+- `docs/index.html` is ALWAYS the newest version: after creating or changing the newest `v<N>` file, copy it over
+  `docs/index.html` (they stay identical). Caspar tests via the main URL. (The pitch stage was removed.)
 - For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
   (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions). Each version gets its own URL so versions can be compared side by side.
 - Add a link to every new version in the "Versions" list at the bottom of this file.
-- Small fixes go straight into the file being worked on. Only promote a version to index.html when Caspar says so.
+- Small fixes go straight into the file being worked on (and into index.html if it is the newest version).
+- Add every new version to the header version menu (`#verSel`) of the newest version / index.html.
+- Before pushing, load every changed page headlessly with saved settings in localStorage (a returning visitor)
+  and check for page errors — one load-time exception leaves all buttons dead.
 - Frozen snapshots (v1, v2, v3) are not edited unless asked.
 
 ## Code rules
 - Everything served lives in `docs/`. No build step, no bundler, no npm. Plain HTML/JS, one self-contained file per version; CDN scripts are fine (p5.js 1.11.1 from cdnjs).
-- `pitch.html` and `index.html` share recordings via `docs/voicestore.js` (IndexedDB `beckmans-voices`). Keep its DB name and record shape backwards compatible or saved recordings disappear. New versions that need the library include `<script src="voicestore.js"></script>`.
+- All pages share saved recordings via `docs/voicestore.js` (IndexedDB `beckmans-voices`) and settings / looks via
+  localStorage (`voice-poster:settings`, `voice-poster:looks`). Keep DB name and record shape backwards compatible or
+  saved recordings disappear. New versions include `<script src="voicestore.js"></script>`.
 - Relative links only, so it works on Pages (`/voice-poster/` subpath) and on localhost.
 - Don't commit audio files.
 - To check JS syntax without a browser: extract the inline <script> and run `node --check` on it.
@@ -32,8 +38,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 - Cloud sessions: the `voice-poster` environment allows cdnjs, jsdelivr and the Hugging Face hosts, so p5 and Whisper work headlessly.
 
 ## Versions
-- https://bromsc.github.io/voice-poster/ — current (index.html)
-- https://bromsc.github.io/voice-poster/pitch.html — pitch stage
+- https://bromsc.github.io/voice-poster/ — current (index.html = v10)
 - https://bromsc.github.io/voice-poster/v10-captions.html — Whisper transcripts with word timing, captions while playing, 3-colour particles (pitch / loudness) with themes
 - https://bromsc.github.io/voice-poster/v9-ipa-mix.html — IPA marks draw from the whole chart (phonetic spread), colour per symbol, transcript words in the mix
 - https://bromsc.github.io/voice-poster/v8-ipa.html — "Forms" (abstract soft 3D bodies), IPA symbol marks (acoustic phonetic classifier), sound colour + complementary highlight

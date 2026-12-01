@@ -55,7 +55,6 @@
   <aside id="panel">
     <div class="head">
       <h1>Voice → Poster</h1>
-      <a class="btn" href="pitch.html">Pitch stage →</a>
     </div>
     <p class="sub">Beckmans graduation · spectral growth system</p>
 
@@ -519,7 +518,7 @@ async function addVoice(buffer, name, transcript = '', meta = {}) {
   refreshVoiceUI(); setStatus(''); if (!meta.keep || !state.playing) redrawPoster();
 }
 
-// ---------------------------------------------------------------- shared library (voicestore.js, also used by pitch.html)
+// ---------------------------------------------------------------- shared library (voicestore.js: recordings saved in this browser)
 async function persistVoice(v, source = 'poster') {
   if (!window.VoiceStore || !v) return;
   try { const rec = await VoiceStore.add({ name: v.name, transcript: v.transcript, keyword: v.keyword,
