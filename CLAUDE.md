@@ -14,7 +14,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 ## Iterations
 - `docs/index.html` is the current main tool. `pitch.html` is the pitch stage.
 - For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
-  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix). Each version gets its own URL so versions can be compared side by side.
+  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions). Each version gets its own URL so versions can be compared side by side.
 - Add a link to every new version in the "Versions" list at the bottom of this file.
 - Small fixes go straight into the file being worked on. Only promote a version to index.html when Caspar says so.
 - Frozen snapshots (v1, v2, v3) are not edited unless asked.
@@ -26,11 +26,15 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 - Don't commit audio files.
 - To check JS syntax without a browser: extract the inline <script> and run `node --check` on it.
 - To check how a change looks: `node tools/render-test.js job.json` renders a PNG contact sheet of posters
-  (settings × synthetic sounds) headlessly. Job format at the top of the file. Dev tool only, not served.
+  (settings × synthetic sounds, or `"sound": "file:/path.wav"`) headlessly. Job format at the top of the file. Dev tool only, not served.
+- Transcription (v10+): Whisper via transformers.js 3.8.1 (jsdelivr) in a Web Worker, models `onnx-community/whisper-*_timestamped`
+  from huggingface.co. Voice records may carry optional `words` / `wordsText` / `liveSegs` (added fields, old records still load).
+- Cloud sessions: the `voice-poster` environment allows cdnjs, jsdelivr and the Hugging Face hosts, so p5 and Whisper work headlessly.
 
 ## Versions
 - https://bromsc.github.io/voice-poster/ — current (index.html)
 - https://bromsc.github.io/voice-poster/pitch.html — pitch stage
+- https://bromsc.github.io/voice-poster/v10-captions.html — Whisper transcripts with word timing, captions while playing, 3-colour particles (pitch / loudness) with themes
 - https://bromsc.github.io/voice-poster/v9-ipa-mix.html — IPA marks draw from the whole chart (phonetic spread), colour per symbol, transcript words in the mix
 - https://bromsc.github.io/voice-poster/v8-ipa.html — "Forms" (abstract soft 3D bodies), IPA symbol marks (acoustic phonetic classifier), sound colour + complementary highlight
 - https://bromsc.github.io/voice-poster/v7-shell.html — organism "Shell / horn": 3D tube coiling through space (Raup shell model)

@@ -7,7 +7,7 @@
 //
 // job: { file, out = "render-test.png", cols = 3, cellW = 400, scale = 2, crop = [0, 1],
 //        cells: [{ sound = "demo", params = {}, variation = 0, label, transcript }] }
-// sounds (synthetic, args after ":" e.g. "speech:12"): steady = flat broadband noise (no pitch, no syllables),
+// sounds: "file:/path/to/audio.wav" (any format the browser decodes), or synthetic (args after ":" e.g. "speech:12"): steady = flat broadband noise (no pitch, no syllables),
 //   noise = breathy swelling noise, speech = syllables through formants with pauses, hum = gliding tone, demo
 // p5.js comes from cdnjs; if that host is blocked, it falls back to `npm pack p5@1.11.1` in the OS temp dir.
 const { chromium } = require('playwright');
@@ -71,6 +71,9 @@ window.__sounds = {
   await pg.goto(`http://localhost:${port}/${job.file || 'index.html'}`);
   await pg.waitForFunction(() => typeof state !== 'undefined' && state.voices.length > 0, null, { timeout: 60000 });
   await pg.evaluate(SOUNDS);
+  // real audio files: read here, decoded in the page
+  job.files = {};
+  for (const c of job.cells) if ((c.sound || '').startsWith('file:')) { const f = c.sound.slice(5); job.files[f] = fs.readFileSync(f).toString('base64'); }
   const url = await pg.evaluate(async job => {
     const cache = {}, base = { ...P }, cw = job.cellW, ch = Math.round(cw * Math.SQRT2), cr = job.crop;
     const chc = Math.round(ch * (cr[1] - cr[0])), cols = job.cols, rows = Math.ceil(job.cells.length / cols);
@@ -78,7 +81,11 @@ window.__sounds = {
     const sx = sheet.getContext('2d'); sx.fillStyle = '#fff'; sx.fillRect(0, 0, sheet.width, sheet.height);
     for (let i = 0; i < job.cells.length; i++) {
       const c = job.cells[i], key = c.sound || 'demo';
-      if (!cache[key]) { const [nm, ...a] = key.split(':'); await addVoice(__sounds[nm](...a.map(Number)), key); cache[key] = state.voices[state.voices.length - 1]; }
+      if (!cache[key]) {
+        if (key.startsWith('file:')) { const f = key.slice(5), bin = Uint8Array.from(atob(job.files[f]), ch => ch.charCodeAt(0));
+          await addVoice(await actx().decodeAudioData(bin.buffer), f.split('/').pop()); }
+        else { const [nm, ...a] = key.split(':'); await addVoice(__sounds[nm](...a.map(Number)), key); }
+        cache[key] = state.voices[state.voices.length - 1]; }
       stop(true); state.current = state.voices.indexOf(cache[key]);
       if (c.transcript != null) cache[key].transcript = c.transcript;
       Object.assign(P, base, c.params || {}); state.variation = c.variation || 0;
