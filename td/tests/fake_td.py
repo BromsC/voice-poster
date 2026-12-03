@@ -191,12 +191,30 @@ class Page:
         return self._append(name, '', label, 'file')
 
 
+# Wiring like TouchDesigner: an output connector connected to an *operator* lands on that operator's first input
+# (replacing what was there, as TD did with the Over TOP); connected to an input *connector* it lands on that input.
+# Fixed-input operators list all their inputs; multi-input ones (Switch, Merge, Composite) list the connected ones
+# plus one free connector.
+FIXED_INPUTS = {'overTOP': 2, 'underTOP': 2, 'insideTOP': 2, 'outsideTOP': 2}
+MULTI_INPUTS = ('switchCHOP', 'mergeCHOP', 'compositeTOP', 'switchTOP')
+
+
 class Connector:
-    def __init__(self, owner):
+    def __init__(self, owner, index=0, is_input=False):
         self.owner = owner
+        self.index = index
+        self.isInput = is_input
 
     def connect(self, target):
-        target.inputs.append(self.owner)
+        if self.isInput:                                        # input connector -> an operator's output
+            src = target.owner if isinstance(target, Connector) else target
+            self.owner._in[self.index] = src
+            return
+        if isinstance(target, Connector):
+            assert target.isInput, 'output connected to an output'
+            target.owner._in[target.index] = self.owner
+        else:
+            target._in[0] = self.owner
 
 
 class Chan:
@@ -212,6 +230,20 @@ class Chan:
 
 
 class OP:
+    @property
+    def inputs(self):
+        return [self._in[k] for k in sorted(self._in)]
+
+    @property
+    def inputConnectors(self):
+        if self.type in FIXED_INPUTS:
+            n = FIXED_INPUTS[self.type]
+        elif self.type in MULTI_INPUTS:
+            n = (max(self._in) + 2) if self._in else 1
+        else:
+            n = 1
+        return [Connector(self, i, True) for i in range(n)]
+
     def __init__(self, env, typ, name, parent, strict=False):
         self.env = env
         self.type = typ
@@ -219,7 +251,7 @@ class OP:
         self._parent = parent
         self.children = {}
         self.par = Pars(self)
-        self.inputs = []
+        self._in = {}
         self.outputConnectors = [Connector(self)]
         self.nodeX = self.nodeY = 0
         self.text = ''

@@ -125,8 +125,18 @@ def _custom_pars(comp, specs):
             raise ValueError('unknown parameter kind %s' % kind)
 
 
-def _wire(src, dst):
-    src.outputConnectors[0].connect(dst)
+def _wire(src, dst, i=0):
+    """src's output -> dst's input i. Connected to an operator, TD always uses input 0 (a second wire replaces the
+    first), so the input connector is named explicitly. Checked afterwards."""
+    ic = dst.inputConnectors
+    if i < len(ic):
+        src.outputConnectors[0].connect(ic[i])
+    else:
+        src.outputConnectors[0].connect(dst)
+    got = [o.path for o in dst.inputs]
+    if len(got) <= i or got[i] != src.path:
+        _warn('wiring %s -> %s input %d failed: %s has %d input connectors, inputs now %s'
+              % (src.name, dst.name, i, dst.name, len(ic), [p.split('/')[-1] for p in got]))
 
 
 def _report_menu(o, name):
@@ -204,8 +214,8 @@ def _poster_network(c, mic):
           % (', '.join(opt) or 'none', hasattr(gt, 'evalTextSize')))
     comp = c.create(_optype('overTOP'), 'compose')
     comp.nodeX, comp.nodeY = x0 + 400, 300
-    _wire(ov, comp)               # first input goes over the second
-    _wire(cam, comp)
+    _wire(ov, comp, 0)            # first input goes over the second
+    _wire(cam, comp, 1)
     out = c.create(_optype('nullTOP'), 'out_poster')
     out.nodeX, out.nodeY = x0 + 600, 300
     _wire(comp, out)
@@ -325,8 +335,8 @@ def _build_inside(c, keep=None):
 
     sw = c.create(_optype('switchCHOP'), 'in_switch')
     sw.nodeX, sw.nodeY = 200, 50
-    for src in (mic, fin, osc):
-        _wire(src, sw)
+    for i, src in enumerate((mic, fin, osc)):
+        _wire(src, sw, i)
     setp(sw, 'index', Expr("parent().par.Source.menuIndex"))
 
     mon = c.create(_optype('audiodeviceoutCHOP'), 'monitor')

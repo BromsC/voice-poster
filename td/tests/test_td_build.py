@@ -82,11 +82,16 @@ def test_build_creates_network(capsys, report):
             'analyzer', 'analyzer_callbacks', 'features', 'debug_view', 'debug_callbacks', 'frame_exec', 'par_exec']
     missing = [n for n in want if c.op(n) is None]
     sw = c.op('in_switch')
-    wired = [o.name for o in sw.inputs] == ['in_mic', 'in_file', 'in_test'] and \
-        c.op('analyzer').inputs == [sw] and c.op('features').inputs == [c.op('analyzer')]
+    ins = lambda n: [o.name for o in c.op(n).inputs]     # noqa: E731
+    wired = ins('in_switch') == ['in_mic', 'in_file', 'in_test'] and ins('analyzer') == ['in_switch'] and \
+        ins('features') == ['analyzer'] and ins('camera') == ['poster'] and \
+        ins('compose') == ['overlay', 'camera'] and ins('out_poster') == ['compose'] and \
+        ins('video_out') == ['out_poster'] and ins('voice_out') == ['voice_player'] and ins('recorder') == ['in_mic']
     names = [ch.name for ch in c.op('analyzer').chans_]
-    report('ops created / wired', '%d/%d ops, wiring %s' % (len(want) - len(missing), len(want),
-                                                              'ok' if wired else 'WRONG'), not missing and wired)
+    report('ops created / wired (inputs named per connector, as TD needs)',
+           '%d/%d ops, wiring %s; compose inputs %s, in_switch inputs %s'
+           % (len(want) - len(missing), len(want), 'ok' if wired else 'WRONG', ins('compose'), ins('in_switch')),
+           not missing and wired)
     report('analyser channels after first cook', '%d (expected %d), %d warnings' % (len(names), NCH, len(g['WARN'])),
            len(names) == NCH and not g['WARN'])
     assert not missing and wired
