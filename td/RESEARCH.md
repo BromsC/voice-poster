@@ -148,7 +148,7 @@ TD Python facts the script relies on (verify names with `op.pars()` in the Textp
 
 ## 5. Phases
 
-1. **Analysis + debug view** (no visuals yet). Done when the tests pass and Caspar confirms in TD that the meters behave: quiet room means VAD off,
+1. **Analysis + debug view** (no visuals yet). Built Dec 2026 (see section 8); waiting for Caspar's check in TD. Done when the tests pass and Caspar confirms in TD that the meters behave: quiet room means VAD off,
    speaking means VAD on, pitch follows a sung scale, every syllable flashes once.
 2. **Renderer + Forms (live and file).** Grain accumulation, poster composite, PNG export. Forms comes first because
    HANDOFF §5 shows it's closest to the target look (soft folded 3D bodies, no frequency bands), and it needs the 3D
@@ -177,7 +177,7 @@ pytest in `td/tests/`, all synthetic, deterministic, no audio files committed:
 | Synthetic vowel (glottal pulse train through formant filters, jitter/shimmer) at 90 / 220 Hz | f0 ± 1 %, voicing > 0.7 |
 | White / pink noise | voicing < 0.3, pitch not reported |
 | Click train 4 Hz + noise bed at SNR 10 dB | onset recall ≥ 0.95, false onsets ≤ 1 per 10 s, timing ± 15 ms |
-| Level steps −50 / −30 / −10 dBFS | `level_db` ± 0.5 dB; K-weighted LUFS on 1 kHz sine = level − 0.7 dB ± 0.2 (BS.1770 reference) |
+| Level steps −50 / −30 / −10 dBFS | `level_db` ± 0.5 dB; K-weighted LUFS on 1 kHz sine = level (dBFS RMS) ± 0.2 (BS.1770; the earlier "− 0.7 dB" was wrong, see section 8) |
 | Room tone + speech bursts | VAD matches the burst mask ≥ 95 % of frames, no chatter (≤ 2 toggles per burst) |
 | Streaming vs batch | identical features for the same signal (± 1e-5), with random chunk sizes 64–2048 (simulates TD frame jitter) |
 
@@ -185,6 +185,42 @@ If `librosa` installs in the cloud environment, also compare f0 against `librosa
 
 In TD (Caspar): the debug panel plus a "test signal" switch (Audio Oscillator CHOP sine/sweep) that feeds the analyser, so he can
 see a known input give the right numbers.
+
+## 8. Phase 1 as built (where it differs from the spec above)
+
+Files: `vp_core/analysis.py` (Analyzer + batch `analyze()`), `vp_core/debugview.py` (numpy panel),
+`vp_core/runtime.py` (state behind the TD callbacks, custom parameter list), `tdscripts/*.py` (thin TD glue + build
+template), `tools/bundle.py` → `build_voice_poster.py`. Tests: `tests/test_analysis.py` (DSP accuracy),
+`tests/test_td_build.py` (runs the generated build script against `tests/fake_td.py`, a fake of the TD Python API).
+Results table: `tests/RESULTS.md` (`VP_RESULTS=tests/RESULTS.md python -m pytest tests`).
+The suite also passes on Python 3.11 + numpy 1.26.4 (TD-like stack; the librosa cross-check is skipped there).
+
+Deviations, all deliberate:
+- **Mono mix and the 60 Hz high-pass run in numpy inside the analyser**, not as Math / Audio Filter CHOPs: one less place
+  for TD parameter names to be wrong, and streaming == batch stays bit-identical. The network is
+  `in_mic / in_file / in_test → in_switch → analyzer (Script CHOP) → features (Null)`, plus `monitor` (Audio Device Out, off by default).
+- **Script CHOP output** uses `clear()` / `appendChan(name)[0] = v` (one sample per channel: the newest 10 ms frame), not
+  `copyNumpyArray`; channel names come out right without `baseName` tricks. 78 channels: 29 scalars, `onsets_new`, `spec0..47`.
+  `onset` = 1 if any onset happened since the previous TD frame and `onsets_new` counts them, so no event is lost at 60 fps.
+- The analyser is cooked from an Execute DAT (`onFrameStart` → `cook(force=True)`) and feeds each time slice exactly once
+  (guarded by `absTime.frame`), so it never skips or double-counts audio, viewed or not. A slice longer than 1 s (TD stalled) keeps its newest second.
+- **LUFS**: per BS.1770 a 1 kHz sine reads LUFS = dBFS RMS (full-scale sine = −3.01 LUFS); the "level − 0.7 dB" in section 7 was wrong.
+  All levels are dBFS RMS (full-scale sine = −3.01 dBFS).
+- **Noise floor** = median (not 10th percentile) of the non-speech frames over 5 s: with VAD already excluding speech, the 10th
+  percentile sat 2–3 dB under the real room level and made VAD too eager. Calibrate reseeds it, Noise lock freezes it.
+- **Spectrum** `spec` is relative to a per-band noise floor (0..50 dB above it), so room tone reads ~0 in every band whatever its tilt.
+- **Onsets**: SuperFlux-style flux with a merge rule: a second onset within 150 ms only counts after a level dip ≥ 3 dB
+  (otherwise a fricative + vowel flashed twice). A constant 20 ms latency is subtracted from onset times.
+- **VAD hysteresis**: attack = 30 ms on-delay, hold = 200 ms minimum on-time, release = 120 ms off-delay.
+- **Pink-noise voicing**: p95 is 0.26 and max 0.39 (white noise max 0.14), so the test checks p95 < 0.3 and that no pitch is
+  reported (pitch needs voicing ≥ 0.5). A plain "< 0.3 every frame" is not met by YIN on 1/f noise.
+- One Euro is tested as a property (quieter than the input when steady, faster than a fixed low-pass on a step), not with arbitrary thresholds.
+- Batch `analyze()` adds a pYIN-style Viterbi path and exact (non-causal) pauses / trim / stats for files.
+
+Unverified until Caspar runs it (no TD here, docs.derivative.ca was not reachable): the built-in parameter names
+`bufferlength`, `active`, `file`, `play`, `playmode`, `cuepulse`, `wavetype`, `frequency`, `amp`, `rate`, `volume`,
+`callbacks`, `top`, `framestart`, `op`, `pars`, `onpulse`, `valuechange`, and that a Script TOP takes a uint8 RGBA array
+(it falls back to float32). The build script never stops on a wrong name: it prints a warning with the closest real names.
 
 ## Sources
 - TouchDesigner release notes and Python docs (derivative.ca): Python 3.11, numpy bundled, TDPyEnvManager, POPs in 2025 Official.
