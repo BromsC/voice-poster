@@ -47,40 +47,51 @@ class Canvas:
             self.A *= np.float32(keep)
 
     # -- squares
-    def _entries(self, x0, y0, s, al):
-        """Pixel indices + log(1 - alpha * coverage) of every square (top-left x0, y0, side s), unsorted."""
+    def _entries(self, x0, y0, s, al, tag=None):
+        """Pixel indices + log(1 - alpha * coverage) of every square (top-left x0, y0, side s), unsorted.
+        With tag (one value per square): also the tag of every entry's square."""
         W, H = self.W, self.H
         x0 = np.asarray(x0, np.float64).ravel()
         y0 = np.asarray(y0, np.float64).ravel()
         s = np.broadcast_to(np.asarray(s, np.float64), x0.shape).ravel()
         al = np.broadcast_to(np.asarray(al, np.float64), x0.shape).ravel()
         vis = (x0 + s > 0) & (y0 + s > 0) & (x0 < W) & (y0 < H) & (s > 0) & (al > 0)
+        tg = None if tag is None else np.asarray(tag).ravel()
         if not vis.all():
             x0, y0, s, al = x0[vis], y0[vis], s[vis], al[vis]
-        qs, vs = [], []
+            tg = None if tg is None else tg[vis]
+        qs, vs, ts = [], [], []
+        out = (qs, vs) if tag is None else (qs, vs, ts)
         if not x0.size:
-            return qs, vs
+            return out
         K = (np.ceil(s) + 1).astype(np.int64)
         big = K > 24
         for i in np.flatnonzero(big):
             q, v = self._big_square(x0[i], y0[i], s[i], al[i])
             qs.append(q)
             vs.append(v)
+            if tg is not None:
+                ts.append(np.full(q.size, tg[i]))
         if big.any():
             keep = ~big
             x0, y0, s, al, K = x0[keep], y0[keep], s[keep], al[keep], K[keep]
+            tg = None if tg is None else tg[keep]
         for k in np.unique(K):
             k = int(k)
             m = K == k
             xs, ys, ss, aa = x0[m], y0[m], s[m], al[m]
+            tt = None if tg is None else tg[m]
             step = max(1, CHUNK // (k * k))
             for c0 in range(0, xs.size, step):
-                q, v = self._squares(xs[c0:c0 + step], ys[c0:c0 + step], ss[c0:c0 + step], aa[c0:c0 + step], k)
-                qs.append(q)
-                vs.append(v)
-        return qs, vs
+                sl = slice(c0, c0 + step)
+                r = self._squares(xs[sl], ys[sl], ss[sl], aa[sl], k, None if tt is None else tt[sl])
+                qs.append(r[0])
+                vs.append(r[1])
+                if tt is not None:
+                    ts.append(r[2])
+        return out
 
-    def _squares(self, x0, y0, s, al, K):
+    def _squares(self, x0, y0, s, al, K, tag=None):
         W, H = self.W, self.H
         x1, y1 = x0 + s, y0 + s
         off = np.arange(K)
@@ -93,6 +104,8 @@ class Canvas:
         a = al[:, None, None] * (cy[:, :, None] * cx[:, None, :])    # (n, Ky, Kx)
         ok = a > 0
         q = (np.clip(py, 0, H - 1).astype(np.int64)[:, :, None] * W + np.clip(px, 0, W - 1).astype(np.int64)[:, None, :])
+        if tag is not None:
+            return q[ok], np.log(np.maximum(1.0 - a[ok], 1e-30)), np.broadcast_to(tag[:, None, None], ok.shape)[ok]
         return q[ok], np.log(np.maximum(1.0 - a[ok], 1e-30))
 
     def _big_square(self, x0, y0, s, al):
@@ -136,6 +149,32 @@ class Canvas:
         if self.A is not None:
             Af = self.A.reshape(-1)
             Af[q] = Af[q] * T[:, 0] + (1 - T[:, 0])
+
+    def squares_rgb(self, x0, y0, s, colours, alpha):
+        """Squares with a colour each (colours (n, 3) 0..255), one batch. Where squares of different colours overlap
+        the colours are mixed by their coverage (order independent); a single colour gives exactly squares()."""
+        x0 = np.asarray(x0, np.float64).ravel()
+        if not x0.size:
+            return
+        n = x0.size
+        al = np.broadcast_to(np.asarray(alpha, np.float64), (n,))
+        qs, vs, ts = self._entries(x0, y0, s, al, tag=np.arange(n))
+        if not qs:
+            return
+        q, lv, own = np.concatenate(qs), np.concatenate(vs), np.concatenate(ts)
+        a = 1 - np.exp(lv)                                                          # alpha * coverage per entry
+        cols = np.asarray(colours, np.float64).reshape(-1, 3)[own]
+        uq, inv = np.unique(q, return_inverse=True)
+        inv = inv.ravel()
+        T = np.exp(np.bincount(inv, weights=lv))
+        sa = np.maximum(np.bincount(inv, weights=a), 1e-12)
+        mix = np.stack([np.bincount(inv, weights=a * cols[:, c]) / sa for c in range(3)], axis=1)
+        flat = self.img.reshape(-1, 3)
+        Tf = T.astype(np.float32)[:, None]
+        flat[uq] = flat[uq] * Tf + mix.astype(np.float32) * (1 - Tf)
+        if self.A is not None:
+            Af = self.A.reshape(-1)
+            Af[uq] = Af[uq] * Tf[:, 0] + (1 - Tf[:, 0])
 
     def over(self, bg):
         """This (transparent) layer composited over a background colour -> new opaque Canvas."""

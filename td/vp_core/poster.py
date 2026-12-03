@@ -172,15 +172,33 @@ def draw_dots_mono(cv, dots, W, colour, t0=-1.0, t1=1.0, pop=None):
         cv.squares(d[:, 0] * W - s / 2, d[:, 1] * W - s / 2, s, colour, ALPHA[L])
 
 
-def render_poster(P, voices, variation=0, W=600, H=None, dots=None):
-    """Full poster into a new Canvas (web renderFull, without type for now)."""
+def render_poster(P, voices, variation=0, W=600, H=None, dots=None, glyphs=None):
+    """Full poster into a new Canvas (web renderFull): background, marks, type (type and symbols need a glyph
+    source, see typeset.py)."""
     H = H or J.js_round(W * AR)
-    col = tone(P, voices[0] if voices else None)
+    v0 = voices[0] if voices else None
+    col = tone(P, v0)
     cv = R.Canvas(W, H, col['bg'])
     if dots is None:
         dots = get_dots(P, voices, variation)
-    draw_dots_mono(cv, dots.levels, W, col["fg"])
+    if P['marks'] != 'ipa' and P['colorMode'] == 'mono':
+        draw_dots_mono(cv, dots.levels, W, col["fg"])
+    else:
+        _mod('marks').draw(cv, dots.levels, W, P, v0, col, glyphs)
+    if glyphs is not None:
+        _mod('typeset').draw_type(cv, P, W, H, col, v0, seed_for(voices, variation) if voices else 1, glyphs,
+                                  n_voices=len(voices))
     return cv
+
+
+def _mod(name):
+    if not _PKG:
+        return op('vp_' + name).module                                   # noqa: F821
+    if name == 'marks':
+        from . import marks as m
+    else:
+        from . import typeset as m
+    return m
 
 
 _STOP = set(('och att det som för med den har inte till på var jag är vi kan ett men om så när hur vad eller från sig '

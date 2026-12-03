@@ -51,7 +51,8 @@ const SOUNDS = rt.slice(rt.indexOf('window.__sounds'), rt.indexOf('};`;') + 2);
       const key = c.sound || 'demo';
       const enc = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = '';
         for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-      if (!__cache[key]) {
+      const load = async key => {
+        if (__cache[key]) return;
         let buf;
         if (key.startsWith('file:')) { const bin = Uint8Array.from(atob(files[key.slice(5)]), ch => ch.charCodeAt(0)); buf = await actx().decodeAudioData(bin.buffer); }
         else if (key === 'demo') buf = demoBuffer();
@@ -59,7 +60,12 @@ const SOUNDS = rt.slice(rt.indexOf('window.__sounds'), rt.indexOf('};`;') + 2);
         await addVoice(buf, key, c.transcript || '');
         __cache[key] = state.voices[state.voices.length - 1];
         __cache[key]._mono = await toMono16k(buf);
-      }
+      };
+      if (window.__all) state.voices = window.__all;          // undo a previous case's layer list
+      await load(key);
+      for (const k of c.layer || []) await load(k);
+      window.__all = state.voices;
+      if (c.layer) state.voices = c.layer.map(k => __cache[k]);   // Layer all voices: exactly these voices, in order
       const v = __cache[key];
       stop(true); state.current = state.voices.indexOf(v);
       v.transcript = c.transcript != null ? c.transcript : v.transcript; v.keyword = c.keyword || '';
@@ -77,6 +83,7 @@ const SOUNDS = rt.slice(rt.indexOf('window.__sounds'), rt.indexOf('};`;') + 2);
       const list = activeVoices();
       out.json.seed = list.length ? seedFor(list) : 1;
       if (dump.includes('samples')) put('samples', v._mono);
+      if (c.layer) list.forEach((lv, i) => put('lsamples' + i, lv._mono));
       if (dump.includes('feat')) { const F = v.feat;
         for (const k of ['loud', 'silent', 'pitchN', 'bright', 'flat', 'onset', 'spec', 'mag', 'hz', 'cen']) put('F_' + k, F[k]);
         out.json.F = { N: F.N, startSec: F.startSec, durSec: F.durSec, pauses: F.pauses, stats: F.stats }; }

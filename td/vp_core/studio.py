@@ -23,6 +23,8 @@ try:
     from . import params as PR
     from . import debugview as DV
     from . import colonies as CO
+    from . import marks as MK
+    from . import typeset as TY
 except ImportError:                     # TouchDesigner: sibling Text DATs
     J = op('vp_jsmath').module          # noqa: F821
     WF = op('vp_webfeat').module        # noqa: F821
@@ -32,9 +34,14 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     PR = op('vp_params').module         # noqa: F821
     DV = op('vp_debugview').module      # noqa: F821
     CO = op('vp_colonies').module       # noqa: F821
+    MK = op('vp_marks').module          # noqa: F821
+    TY = op('vp_typeset').module        # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
-PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni', 'spectro', 'growth', 'shell')                     # organisms ported so far (the others show a notice)
+PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni', 'spectro', 'growth', 'shell')      # all eight organisms
+# settings the type layer depends on
+TYPE_KEYS = ('title', 'info', 'showData', 'font', 'typeScale', 'layerAll', 'colorMode', 'colorKey', 'threeBy', 'col1',
+             'col2', 'col3', 'threeDither', 'ipaLine', 'ipaWeight', 'colorChroma', 'colorSymbol', 'tone')
 
 
 class Entry:
@@ -122,6 +129,9 @@ class Studio:
         self.live_listening = False
         self.live_view = False
         self.live_layer, self.live_key, self.live_lastT = None, None, None
+        # type and symbols: a glyph source (TouchDesigner: Text TOP) wrapped in typeset.Glyphs; None = no text
+        self.glyphs = None
+        self._type, self._type_key = None, None
 
     # ------------------------------------------------------------------ messages
     def say(self, msg):
@@ -291,11 +301,18 @@ class Studio:
                 d = PO.get_dots(P, vs, variation)
                 d.ms = (time.perf_counter() - t0) * 1000
                 d.vkey = [v.uid for v in vs]
+                d.orig = []                                 # each dot's index in the web's array (marks pick by it)
                 for k, a in enumerate(d.levels):            # sorted by time for playback (stable)
-                    d.levels[k] = a[np.argsort(a[:, 3], kind='stable')] if len(a) else a
+                    o = np.argsort(a[:, 3], kind='stable') if len(a) else np.zeros(0, np.int64)
+                    d.levels[k] = a[o] if len(a) else a
+                    d.orig.append(o)
+                d.play_orig = None
                 if d.play is not None:                      # Chladni: the sand moving, for playback
+                    d.play_orig = []
                     for k, a in enumerate(d.play):
-                        d.play[k] = a[np.argsort(a[:, 3], kind='stable')] if len(a) else a
+                        o = np.argsort(a[:, 3], kind='stable') if len(a) else np.zeros(0, np.int64)
+                        d.play[k] = a[o] if len(a) else a
+                        d.play_orig.append(o)
                 self._dots, self._dots_key = d, key
         return self._dots, vs
 
@@ -342,10 +359,11 @@ class Studio:
                                             'PHASE 2 IN PROGRESS: TRY ORGANISM = FORMS'])
         if not self.playing:
             self.camera = 1.0
-            skey = (self._dots_key, W, H, col['fg'], col['bg'])
+            v0 = vs[0] if vs else None
+            skey = (self._dots_key, W, H, col['fg'], col['bg'], MK.mark_key(P, v0), self.glyphs is not None)
             if skey != self._static_key:
                 cv = R.Canvas(W, H, col['bg'])
-                PO.draw_dots_mono(cv, d.levels, W, col['fg'])
+                MK.draw(cv, d.levels, W, P, v0, col, self.glyphs, orig=d.orig)
                 if not vs:
                     _msg(cv, ['NO VOICE YET', 'VOICES PAGE: ADD DEMO VOICE, RECORD OR ADD AUDIO FILE'], col)
                 self._static, self._static_key = cv, skey
@@ -362,7 +380,8 @@ class Studio:
         layerT = prog - win
         sand = d.play is not None                   # Chladni: the sand itself is shown moving (snapshots that fade)
         levels = d.play if sand else d.levels
-        key = '%s|%s|%d|%d|%s' % (self._dots_key, col['fg'], W, H, sand)
+        orig = d.play_orig if sand else d.orig
+        key = '%s|%s|%d|%d|%s|%s' % (self._dots_key, col['fg'], W, H, sand, MK.mark_key(P, v.voice()))
         if self.layer is None or self.layer.W != W or self.layer.H != H:
             self.layer = R.Canvas(W, H, transparent=True)
             self.layer_key = ''
@@ -372,22 +391,71 @@ class Studio:
             self.layer_key = key
         if P['trail'] > 0 or sand:
             self.layer.fade(1 - (max(P['trail'], 0.9) if sand else P['trail']) * 0.06)
+        vv = v.voice()
         if layerT > self.drawnT:
-            _draw_range(self.layer, levels, W, col['fg'], self.drawnT, layerT)
+            self._marks(self.layer, levels, orig, W, P, vv, col, self.drawnT, layerT)
             self.drawnT = layerT
         fi = min(F.N - 1, int(math.floor(prog * F.N)))
         self.pulseV = self.pulseV * 0.7 + float(F.loud[fi]) * 0.3
         self.camera = 1 + P['pulse'] * self.pulseV * 0.05 + P['zoom'] * 0.35 * (1 - prog) ** 2
         cv = self.layer.over(col['bg'])
         if win > 0:
-            _draw_range(cv, levels, W, col['fg'], layerT, prog, {'amount': P['glow'], 'head': prog, 'win': win})
+            self._marks(cv, levels, orig, W, P, vv, col, layerT, prog, {'amount': P['glow'], 'head': prog, 'win': win})
         return cv
 
-    def overlay(self, P, W, H, now=None):
-        """Things drawn on top, not scaled by the camera: live frequency strip (type comes with the layout step).
-        Transparent Canvas."""
-        cv = R.Canvas(W, H, transparent=True)
+    def _marks(self, cv, levels, orig, W, P, voice, col, t0, t1, pop=None):
+        """Dots / symbols with t0 < t <= t1 (levels sorted by time)."""
+        if MK.plain(P):
+            _draw_range(cv, levels, W, col['fg'], t0, t1, pop)
+            return
+        sub, so = [], []
+        for a, o in zip(levels, orig):
+            if not len(a):
+                sub.append(a)
+                so.append(o)
+                continue
+            i0 = np.searchsorted(a[:, 3], t0, side='right')
+            i1 = np.searchsorted(a[:, 3], t1, side='right')
+            sub.append(a[i0:i1])
+            so.append(o[i0:i1])
+        MK.draw(cv, sub, W, P, voice, col, self.glyphs, t0, t1, pop, orig=so)
+
+    def type_layer(self, P, W, H, variation=0):
+        """The poster's type (title, info, keyword, data line, colour key, IPA line) on a transparent Canvas, cached.
+        Live view: title + info + the live data line."""
+        live = P['mode'] == 'bloom' and self.live_view
+        if live:
+            col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+            vs, v0 = [], None
+            ld = self.live.data_text() if self.live is not None else None
+        else:
+            vs = self.voices(P)
+            v0 = vs[0] if vs else None
+            col = PO.tone(P, v0)
+            ld = None
+        tk = tuple(P[k] for k in TYPE_KEYS)
+        key = (W, H, col['fg'], col['bg'], tk, live, ld, variation, self.glyphs is not None,
+               tuple((v.uid, v.name, v.keyword, v.transcript) for v in vs))
+        if key != self._type_key:
+            cv = R.Canvas(W, H, transparent=True)
+            if self.glyphs is not None:
+                TY.draw_type(cv, P, W, H, col, v0, PO.seed_for(vs, variation) if vs else 1, self.glyphs,
+                             n_voices=len(vs))
+                if live and ld is not None and P['showData']:
+                    TY.draw_live_data(cv, W, H, col, ld, self.glyphs)
+            self._type, self._type_key = cv, key
+        return self._type
+
+    def overlay(self, P, W, H, now=None, variation=0):
+        """Things drawn on top, not scaled by the camera: live frequency strip + type. Transparent Canvas."""
+        tl = self.type_layer(P, W, H, variation)
         e = self.entry()
+        spec = (P['mode'] == 'bloom' and self.live_view and self.live_listening and P.get('liveSpec')
+                and self.live is not None) or (self.playing and P.get('liveSpec') and e is not None and e.F is not None
+                                               and not (P['mode'] == 'bloom' and self.live_view))
+        if not spec:
+            return tl
+        cv = R.Canvas(W, H, transparent=True)
         if P['mode'] == 'bloom' and self.live_view:
             if self.live_listening and P.get('liveSpec') and self.live is not None:
                 col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
@@ -397,7 +465,7 @@ class Studio:
             F = e.F
             fi = min(F.N - 1, int(math.floor(self.progress(now) * F.N)))
             live_spec(cv, W, H, col['fg'], F.spec[fi].astype(np.float64) ** P['contrast'])
-        return cv
+        return _over_layer(tl, cv)                            # type over the strip (the web draws it after)
 
     # ------------------------------------------------------------------ live colonies
     def live_start(self):
@@ -466,9 +534,9 @@ class Studio:
         return cv
 
     # ------------------------------------------------------------------ export
-    def export_png(self, P, variation, path, W, H, dpi=300):
-        """Full poster at W x H (e.g. A3 300 dpi = 3508 x 4961), drawn in horizontal strips so big formats fit in
-        memory."""
+    def export_png(self, P, variation, path, W, H, dpi=300, strip=None):
+        """Full poster at W x H (e.g. A3 300 dpi = 3508 x 4961), drawn in horizontal strips (of `strip` rows) so big
+        formats fit in memory."""
         live = P['mode'] == 'bloom' and self.live_view and self.live is not None
         if live:                                    # renderLiveFull: every stored dot, faded by age
             col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
@@ -477,7 +545,7 @@ class Studio:
             d, vs = self.dots(P, variation, wait=False)
             col = PO.tone(P, vs[0] if vs else None)
         rows = []
-        strip = max(64, int(4_000_000 // max(1, W)))
+        strip = strip or max(64, int(4_000_000 // max(1, W)))
         minPx = 1.5 if W > 2000 else 0.6
         for y0 in range(0, H, strip):
             h = min(strip, H - y0)
@@ -488,7 +556,15 @@ class Studio:
                         sz = np.maximum(minPx, a[:, 2] * W)
                         cv.squares(a[:, 0] * W - sz / 2, a[:, 1] * W - y0 - sz / 2, sz, col['fg'], al)
             else:
-                PO.draw_dots_mono(cv, _shift(d.levels, y0 / W), W, col['fg'])
+                MK.draw(cv, _shift(d.levels, y0 / W), W, P, vs[0] if vs else None, col, self.glyphs, orig=d.orig)
+            if self.glyphs is not None:             # type, drawn into every strip it reaches
+                if live:
+                    TY.draw_type(cv, P, W, H, col, None, 1, self.glyphs, dy=y0)
+                    if P['showData']:
+                        TY.draw_live_data(cv, W, H, col, self.live.data_text(), self.glyphs, dy=y0)
+                else:
+                    TY.draw_type(cv, P, W, H, col, vs[0] if vs else None, PO.seed_for(vs, variation) if vs else 1,
+                                 self.glyphs, n_voices=len(vs), dy=y0)
             rows.append(cv.rgba_u8())
         img = np.concatenate(rows, axis=0)
         R.write_png(path, img, dpi=dpi)
@@ -513,10 +589,31 @@ class Studio:
                  'median f0  %.1f Hz' % s['medHz'],
                  'loudness   %.2f   brightness %.2f' % (s['meanLoud'], s['meanBright']),
                  'silence    %.0f %%   rate %.2f syl/s   pauses %d' % (s['silence'] * 100, s['rate'], len(F.pauses))]
-        return '\n'.join(lines)
+        return '\n'.join(lines) + ipa_stats(F)
+
+
+def ipa_stats(F):
+    """Web ipaStats: the first 28 symbols of the IPA line and the four commonest manners."""
+    ph = MK.PH.phonetics(F)
+    counts = [int(c) for c in ph.counts]
+    tot = sum(counts) or 1
+    names = ['plosive', 'nasal', 'trill', 'tap', 'fricative', 'lat.fric', 'approx', 'lateral']
+    mix = sorted([(c, names[m]) for m, c in enumerate(counts) if c], key=lambda x: -x[0])[:4]
+    mix = ' · '.join('%s %d%%' % (n, J.js_round(c / tot * 100)) for c, n in mix)
+    seq = ''.join((' ' if g else '') + c for c, _, g in MK.PH.ipa_sequence(F)[:28])
+    return '\nIPA        %s\nmanner     %s' % (seq, mix)
 
 
 PR_LABEL = {o: lbl.split(' - ')[0] for o, lbl in PR.ORGANISMS}
+
+
+def _over_layer(top, bottom):
+    """Two transparent (premultiplied) layers -> top over bottom, a new transparent Canvas."""
+    out = R.Canvas(top.W, top.H, transparent=True)
+    k = (1 - top.A)[:, :, None]
+    out.img[:] = top.img + bottom.img * k
+    out.A[:] = top.A + bottom.A * k[:, :, 0]
+    return out
 
 
 def _shift(levels, dy):

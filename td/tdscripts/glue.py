@@ -10,6 +10,8 @@ import traceback
 PR = op('vp_params').module
 ST = op('vp_studio').module
 PO = op('vp_poster').module
+TY = op('vp_typeset').module
+PH = op('vp_phonetics').module
 
 STORE = 'vp_values'          # comp storage: values of organism settings while their parameters are hidden
 
@@ -19,7 +21,159 @@ def log(msg):
 
 
 def studio(comp):
-    return ST.get(comp.path)
+    s = ST.get(comp.path)
+    if s.glyphs is None:
+        t = comp.op('glyph_text')
+        if t is not None:
+            s.glyphs = TY.Glyphs(TDGlyphs(t))
+    return s
+
+
+# ------------------------------------------------------------------------------------------- glyphs (Text TOP)
+
+class TDGlyphs:
+    """Glyph source for vp_typeset: the Text TOP `glyph_text` draws one string (white, centred, transparent), and
+    numpyArray() reads it back. Renders are cached by vp_typeset; small sizes are resampled from 64 px.
+
+    Font size units are calibrated once per font (the cap height of 'H' against the typeface's design), the baseline
+    is found from 'H' as well. A symbol the font lacks (drawn like an unassigned code point) is drawn in the first
+    of FALLBACK that has it, like a browser falls back for missing glyphs.
+    """
+    FALLBACK = ('Noto Sans', 'Segoe UI', 'Arial Unicode MS', 'Lucida Sans Unicode', 'DejaVu Sans', 'Arial')
+    CAP = {'Inter': 0.727, 'Space Grotesk': 0.70, 'Instrument Serif': 0.66, 'JetBrains Mono': 0.73}
+    PROBE = '\u0378'                     # an unassigned code point: what a font draws for a missing character
+
+    def __init__(self, top):
+        self.top = top
+        self.warned = set()
+        self.scale, self.base, self.has, self.fb = {}, {}, {}, {}
+
+    def _set(self, name, val, optional=False):
+        p = getattr(self.top.par, name, None)
+        if p is None:
+            if not optional and name not in self.warned:
+                self.warned.add(name)
+                log('glyph_text: no parameter %r in this TouchDesigner build (text may look wrong)' % name)
+            return
+        try:
+            if p.eval() != val:
+                p.val = val
+        except Exception as e:
+            if name not in self.warned:
+                self.warned.add(name)
+                log('glyph_text: cannot set %s = %r (%s)' % (name, val, e))
+
+    def _raw(self, text, font, weight, px, W, H):
+        """Coverage (H, W) float32, top row first, of text drawn at font size px, centred."""
+        import numpy as np
+        t = self.top
+        self._set('outputresolution', 'custom')
+        self._set('resolutionw', int(W))
+        self._set('resolutionh', int(H))
+        self._set('alignx', 'center')
+        self._set('aligny', 'center')
+        self._set('fontautosize', 'off', optional=True)
+        self._set('wordwrap', False, optional=True)
+        for c in 'rgb':
+            self._set('fontcolor' + c, 1.0)
+            self._set('bgcolor' + c, 0.0, optional=True)
+        self._set('fontalpha', 1.0, optional=True)
+        self._set('bgalpha', 0.0)
+        self._set('fontfile', '', optional=True)
+        self._set('font', font)
+        self._set('bold', int(weight) >= 600, optional=True)
+        self._set('fontsizex', float(px))
+        self._set('fontsizey', float(px), optional=True)
+        self._set('text', text)
+        t.cook(force=True)
+        a = t.numpyArray()
+        if a is None:
+            return np.zeros((int(H), int(W)), np.float32)
+        a = np.asarray(a, np.float32)
+        if a.ndim == 3:
+            a = a[:, :, 0]                  # red = coverage (white text, premultiplied or on black)
+        return np.ascontiguousarray(a[::-1])
+
+    def _canvas(self, text, size):
+        return int(size * (0.8 * max(1, len(text)) + 1.6)) + 8, int(size * 2.6) + 8
+
+    def _ink(self, a):
+        import numpy as np
+        rows = np.flatnonzero(a.max(axis=1) > 1 / 255)
+        cols = np.flatnonzero(a.max(axis=0) > 1 / 255)
+        if not rows.size:
+            return None
+        return rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+
+    def _k(self, font, weight):
+        """Font size multiplier: makes the cap height of 'H' match the typeface (TD's size unit may differ)."""
+        k = self.scale.get((font, weight))
+        if k is None:
+            W, H = self._canvas('H', 100)
+            b = self._ink(self._raw('H', font, weight, 100, W, H))
+            k = 1.0
+            if b is not None:
+                k = self.CAP.get(font, 0.72) * 100 / max(1, b[1] - b[0])
+                k = 1.0 if abs(k - 1) < 0.15 else min(4.0, max(0.25, k))
+            self.scale[(font, weight)] = k
+        return k
+
+    def _baseline(self, font, weight, size, H):
+        key = (font, weight, round(size, 3), H)
+        y = self.base.get(key)
+        if y is None:
+            W = int(size * 2) + 8
+            b = self._ink(self._raw('H', font, weight, size * self._k(font, weight), W, H))
+            y = self.base[key] = b[1] if b is not None else H / 2 + size * 0.36
+        return y
+
+    def _has(self, font, weight, ch):
+        key = (font, weight, ch)
+        v = self.has.get(key)
+        if v is None:
+            import numpy as np
+            W, H = self._canvas('M', 40)
+            px = 40 * self._k(font, weight)
+            pk = (font, weight, None)
+            if pk not in self.has:
+                self.has[pk] = self._raw(self.PROBE, font, weight, px, W, H)
+            a = self._raw(ch, font, weight, px, W, H)
+            v = self.has[key] = not np.allclose(a, self.has[pk], atol=1 / 255)
+        return v
+
+    def _font_for(self, text, font, weight):
+        if all(self._has(font, weight, c) for c in text if not c.isspace()):
+            return font
+        for f in self.FALLBACK:
+            if all(self._has(f, weight, c) for c in text if not c.isspace()):
+                return f
+        return font
+
+    def render(self, text, font, weight, size):
+        import numpy as np
+        f = self._font_for(text, font, weight) if any(ord(c) > 0x24f for c in text) else font
+        W, H = self._canvas(text, size)
+        W = min(W, 16000)
+        px = size * self._k(f, weight)
+        a = self._raw(text, f, weight, px, W, H)
+        adv = None
+        if hasattr(self.top, 'evalTextSize'):
+            try:
+                adv = float(self.top.evalTextSize(text)[0])
+            except Exception:
+                adv = None
+        b = self._ink(a)
+        if b is None:
+            return np.zeros((0, 0), np.float32), 0, 0, adv or size * 0.3 * len(text)
+        if adv is None:                             # no measuring: the ink + typical side bearings
+            adv = (b[3] - b[2]) + size * 0.12
+        by = self._baseline(f, weight, size, H)
+        ox = W / 2 - adv / 2
+        return a[b[0]:b[1], b[2]:b[3]], int(round(b[2] - ox)), int(b[0] - by), adv
+
+    def middle(self, font, weight, size):
+        W, H = self._canvas('H', size)
+        return self._baseline(font, weight, size, H) - H / 2
 
 
 def _par(comp, name):
@@ -484,6 +638,23 @@ def on_value(comp, name, val):
                     play(comp)
     elif name == 'View':
         show_view(comp)
+    elif name == 'Theme':
+        th = PH.THEMES.get(str(val))
+        if th is not None:                          # a theme fills in the three colours (Custom keeps them)
+            for k, h in zip(('Col1', 'Col2', 'Col3'), th[1]):
+                for c, v in zip('rgb', PR.hex_rgb01(h)):
+                    set_par(comp, k + c, v)
+    elif name[:4] in ('Col1', 'Col2', 'Col3'):
+        run_later(comp, 'sync_theme')               # a frame later: a theme sets three colours one by one
+
+
+def sync_theme(comp):
+    """The Theme menu shows the theme whose colours are set, else Custom (as the web's theme menu)."""
+    vals = values(comp)
+    cur = tuple(PR.rgb_hex(vals[k]) for k in ('Col1', 'Col2', 'Col3'))
+    name = next((n for n, (_, cols) in PH.THEMES.items() if cols == cur), 'custom')
+    if str(vals.get('Theme', '')) != name:
+        set_par(comp, 'Theme', name)
 
 
 def show_view(comp):
@@ -575,7 +746,7 @@ def cook_overlay(comp, scriptOp):
     video = comp.fetch('vp_video', None, search=False)
     W, H = size(comp, vals, video['size'] if video else None)
     try:
-        img = s.overlay(P, W, H).rgba_u8(flip=True)
+        img = s.overlay(P, W, H, variation=int(vals.get('Variation', 0))).rgba_u8(flip=True)
     except Exception:
         log('overlay error:\n' + traceback.format_exc())
         import numpy as np

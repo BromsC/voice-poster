@@ -52,6 +52,14 @@ BUILTIN = {
     'overTOP': {},
     'nullTOP': {},
     'moviefileoutTOP': {'file': '', 'record': 0, 'audiochop': '', 'type': ('movie', ['movie', 'image', 'imagesequence'])},
+    'textTOP': {'text': '', 'font': 'Verdana', 'fontfile': '', 'bold': 0, 'fontsizex': 12.0, 'fontsizey': 12.0,
+                'fontautosize': ('off', ['off', 'fit', 'fitiffits']), 'alignx': ('center', ['left', 'center', 'right']),
+                'aligny': ('center', ['top', 'center', 'bottom']), 'wordwrap': 0,
+                'fontcolorr': 1.0, 'fontcolorg': 1.0, 'fontcolorb': 1.0, 'fontalpha': 1.0,
+                'bgcolorr': 0.0, 'bgcolorg': 0.0, 'bgcolorb': 0.0, 'bgalpha': 0.0,
+                'outputresolution': ('useinput', ['useinput', 'eighth', 'quarter', 'half', '2x', '4x', '8x', 'fit',
+                                                  'limit', 'custom']),
+                'resolutionw': 256, 'resolutionh': 256},
 }
 
 
@@ -375,8 +383,15 @@ class OP:
     def audio(self):
         return self.env.audio_for(self)
 
-    def numpyArray(self):
+    def numpyArray(self, delayed=False, writable=False):
+        if self.type == 'textTOP':
+            return _fake_text(self)
         return self.audio()[0].astype(np.float32)
+
+    def evalTextSize(self, text):
+        assert self.type == 'textTOP'
+        f = _fake_font(self)
+        return f.getlength(text), float(self.par.fontsizey.eval())
 
     @property
     def rate(self):
@@ -389,6 +404,34 @@ class OP:
     @property
     def numSamplesIn(self):
         return self.audio()[0].shape[1]
+
+
+def _fake_font(o):
+    """The fake Text TOP draws with PIL: Inter (regular / bold) as installed in the test container, else DejaVu."""
+    from PIL import ImageFont
+    import os
+    fam, bold = str(o.par.font.eval()), bool(o.par.bold.eval())
+    size = float(o.par.fontsizex.eval())
+    inter = '/usr/share/fonts/opentype/inter/Inter-%s.otf' % ('Bold' if bold else 'Regular')
+    path = inter if fam == 'Inter' and os.path.exists(inter) else \
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if bold else '')
+    return ImageFont.truetype(path, size)
+
+
+def _fake_text(o):
+    """Text TOP output as numpyArray(): (h, w, 4) float32, bottom row first, white text premultiplied on
+    transparent, centred (alignx / aligny center)."""
+    from PIL import Image, ImageDraw
+    w, h = int(o.par.resolutionw.eval()), int(o.par.resolutionh.eval())
+    assert o.par.outputresolution.eval() == 'custom' and o.par.alignx.eval() == 'center' \
+        and o.par.aligny.eval() == 'center'
+    im = Image.new('L', (w, h), 0)
+    t = str(o.par.text.eval())
+    if t:
+        ImageDraw.Draw(im).text((w / 2, h / 2), t, font=_fake_font(o), fill=255, anchor='mm')
+    a = np.asarray(im, np.float32) / 255.0
+    out = np.repeat(a[:, :, None], 4, axis=2)
+    return np.ascontiguousarray(out[::-1])
 
 
 def _numsamples_get(self):

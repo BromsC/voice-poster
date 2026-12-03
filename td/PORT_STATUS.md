@@ -26,7 +26,7 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [~] Any sample rate → 16 kHz mono: exact for 16 kHz input; other rates use a windowed-sinc resampler (the browser uses its own, so posters from 44.1 / 48 kHz files can differ very slightly)
 - [x] Seed = hashStr(voice key) XOR (Variation+1)·2654435761 (= web seed in every test); Variation ‹ › Shuffle
 - [x] Dots `[x, y, size, t]` in 6 grey buckets, ALPHA `[0.22, 0.36, 0.5, 0.66, 0.82, 1]`, Grey depth
-- [~] Budget `260000 · density / voices`; Layer all voices (seed + k·101): ported, multi-voice not yet compared with the web
+- [x] Budget `260000 · density / voices`; Layer all voices (seed + k·101): dots identical to the web (3 layered cases)
 - [x] Dust (`30000 · dust` dots, t = 0): identical dots
 - [x] Grain density, Grain size, Grey depth, Frequency contrast, Roughness (Grain page)
 - [x] Tone light / dark / auto (median pitch < 165 Hz → dark)
@@ -46,22 +46,34 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [x] **Shell**: Turns, Expansion, Clear centre, Travel along axis, View tilt, View rotate, Light, Crevice shadow, Growth lines (+ Growth, Chaos, Pitch, Width). Tube mesh identical to the web; stipple via the shared 3D renderer (grain counts within 0.05 %, image difference = the grain's own noise)
 
 ### 3. Marks
-- [ ] Dots (grain)
-- [ ] IPA symbols: Symbol size, Symbol density, Symbol weight, Phonetic spread (59 consonants, similarity matrix)
-- [ ] Phonetic classifier (manner / place / voicing per frame, F1/F2, noise peak)
-- [ ] Transcript words in the mix (typed Transcript parameter, words spread over the voiced frames)
-- [ ] IPA line on the poster
+- [x] Dots (grain): mono, sound colour, 3 colours (which dot gets which colour follows the web's hash of the dot's index)
+- [x] IPA symbols: Symbol size, Symbol density, Symbol weight, Phonetic spread (59 consonants, similarity matrix).
+  Same symbols, positions, sizes, colours and alpha as the web (every mark compared)
+- [x] Phonetic classifier (manner / place / voicing per frame, F1/F2, noise peak): identical to the web per frame
+- [x] Transcript words in the mix (typed Transcript parameter: words timed by syllables over the voiced frames, as
+  the web does without Whisper word timing; no transcript → the Keyword)
+- [x] IPA line on the poster (mono / sound / highlight / 3 colours)
 
 ### 4. Colour
-- [ ] Mono · Sound colour (CIELAB, Colour strength, Colour per symbol) · Highlight (box + complementary letter)
-- [ ] 3 colours by pitch / loudness, Dither, themes Riso, Ember, Ocean, Forest, Signal, Pastel, Mono + custom colours, colour key
+- [x] Mono · Sound colour (CIELAB, Colour strength, Colour per symbol) · Highlight (box + complementary letter):
+  colours identical to the web
+- [x] 3 colours by pitch / loudness, Dither, themes Riso, Ember, Ocean, Forest, Signal, Pastel, Mono + custom colours
+  (Theme fills Col1-3; editing a colour switches the menu to Custom), colour key
+- Note: where coloured dots overlap inside one grey level, the port mixes their colours by coverage; the browser
+  paints them one after another (last on top). Same colours, slightly softer overlaps; exact for single colours.
 
 ### 5. Poster layout
-- [ ] Title, Info (multi-line), knocked-out text
-- [ ] Keyword (per voice, or suggested from the transcript): weight ← loudness, tracking ← speech rate, Keyword scale
-- [ ] Data line (name · Hz · syl/s · silence · s), Show voice data
-- [ ] Typeface: Inter, Space Grotesk, Instrument Serif, JetBrains Mono
-- [ ] A-series format for export (A3 default)
+- [x] Title, Info (multi-line with |), knocked-out text (outline in the background colour, as the web's stroke)
+- [x] Keyword (per voice, or Suggest keyword): weight ← loudness, tracking ← speech rate, Keyword scale, random
+  placement per variation: same positions, sizes, weights and tracking as the web
+- [x] Data line (name · Hz · syl/s · silence · s), Show voice data; live view shows the live data line
+- [x] Typeface: Inter, Space Grotesk, Instrument Serif, JetBrains Mono. TD draws glyphs with a Text TOP
+  (`glyph_text`) from the fonts installed on the computer (the web loads them from Google Fonts, the TD port is
+  offline): install the four families. Symbols a font lacks (Inter has no ɴ ʀ ⱱ ɽ ʁ ʟ) fall back to Noto Sans /
+  Segoe UI / Arial Unicode MS / Lucida Sans Unicode / DejaVu Sans, as the browser falls back.
+  Type layout is compared with the web using the same fonts (PIL): fixed positions identical, width-dependent
+  positions within a few px (font rasterisers differ).
+- [x] A-series format for export (A3 default, A0-A6)
 
 ### 6. Animation
 - [x] Play / Stop, Speed, Loop, Play automatically after recording
@@ -70,9 +82,11 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 
 ### 7. Output
 - [x] Preview at screen size (Output > Preview width, height = width · √2)
-- [~] PNG export, A3 300 dpi (3508 × 4961), any A-format + dpi, rendered in strips (type comes with the layout step)
+- [x] PNG export, A3 300 dpi (3508 × 4961), any A-format + dpi, rendered in strips with marks and type (strips are
+  pixel-identical to a one-piece render)
 - [~] Video export with audio (Movie File Out TOP `video_out`, real time): built, needs a check in TD
-- [~] Voice data readout (Text DAT `voice_data`: duration, median f0, loudness, brightness, silence, rate, pauses; IPA line + manner mix come with the marks)
+- [x] Voice data readout (Text DAT `voice_data`: duration, median f0, loudness, brightness, silence, rate, pauses,
+  IPA line, manner mix)
 
 ### 8. Parameters on `voice_poster`
 - [x] Pages Voices, Organism, Grain, Marks, Colour, Layout, Animation, Output (+ phase-1 Input, Analysis, Debug); a rebuild keeps the settings
@@ -81,6 +95,41 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 ### Voices (web "Voices" + "This voice" panels)
 - [x] Voices folder (WAV / AIFF), current voice, Record (mic) → new WAV, Add audio file, Demo voice (bit-identical to the web demo), Delete (moves to voices/deleted)
 - [x] Name, Keyword, Transcript per voice (saved next to the WAV), Suggest keyword
+
+## Checking it in TouchDesigner
+
+Once: install the fonts Inter, Space Grotesk, Instrument Serif and JetBrains Mono on the computer (free, Google
+Fonts / JetBrains; TD only sees installed fonts and makes no downloads). Drag `td/build_voice_poster.py` into
+/project1 → right-click → Run Script. Textport: `[voice_poster] built ...` and one line `glyph_text optional
+parameters found: ...`; any `[voice_poster] WARNING` line → paste it back. Voices page → **Add demo voice**.
+The container viewer shows the poster (Output > Container shows = Poster). Each step below: change the Organism
+menu (Organism page) and look at the viewer; only that organism's settings show on the Organism page.
+
+| Organism | Set | You should see |
+|---|---|---|
+| Forms | Organism = Forms | Grey grain stipple of a few soft rounded 3D bodies floating in space, lit from top left, darker in creases; Fmtilt / Fmpersp tilt the view, Fmthick makes them fatter |
+| Bodies | Bodies | Folded soft volumes in grain, layered, with shadows; Bdlayer / Bdshadow change the layering and shade |
+| Colonies | Colonies | Round cell-like blooms, one per phrase, dense centres and grainy rims |
+| Live colonies | Colonies → Live on, speak | Mic opens; blooms grow while you speak, a new cell after each pause (Livegap s); Liveclear empties; Liveexit back to the poster |
+| Fungus | Fungus / flower | Spiral rose-curve growth from a clear centre; Fspetals = number of petals, Fstwist twists, Fsrings rings |
+| Chladni | Chladni | Sand lines of a vibrating plate (nodal lines), symmetric pattern; Chplate / Chmaterial change the figure; play (Animation > Play) moves the sand live |
+| Spectrogram | Spectrogram | Frequency over time as grain (low at the bottom); Sglayout = rows / polar, Sgstyle = lines / halftone |
+| Branching | Branching | Root / coral lines growing from Seeds start points, splitting more with Branch |
+| Shell | Shell / horn | A 3D tube coiling from a small tip to a wide mouth, stippled with light and crevice shadow; Shturns = coils, Shtravel stretches it along the axis |
+
+Then, with any organism:
+- Marks page: Marks = IPA symbols → the grain becomes letters (ʃ, m, ŋ, …); Symbol size / density / weight change
+  them; Ipaline on → a row of the voice's consonants above the data line. Transcript (Voices page, typed) + Wordmix
+  → some marks become words.
+- Colour page: Colour = Sound colour (each mark coloured by its sound), Highlight (coloured box + complementary letter;
+  with Dots it looks like Sound colour), 3 colours (low / mid / high pitch or soft / loud; key at the bottom left).
+  Theme = Ember etc. sets Low / Mid / High colour; editing a colour switches Theme to Custom.
+- Layout page: Title / Info (| = new line) at the top, Keyword (Voices page) as a large word in the poster,
+  data line at the bottom; Typeface changes all type.
+- Animation page: Play → the poster grows in time with the voice and audio plays; Afterglow, Trail fade, Pulse,
+  Camera push-in, live frequency strip at the bottom.
+- Output page: Export PNG → `exports/poster_<voice>_<organism>_v<variation>_A3_300dpi.png` (3508 × 4961, about
+  10-60 s); Export video + audio → plays once and writes the movie.
 
 ## Not ported
 - [-] Whisper transcription, transcription language, Whisper model, auto-transcribe, Chrome live transcript: need a

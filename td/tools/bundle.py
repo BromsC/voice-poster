@@ -38,6 +38,9 @@ MODULES = [
     ('vp_spectro', 'vp_core/spectro.py'),
     ('vp_branching', 'vp_core/branching.py'),
     ('vp_shell', 'vp_core/shell.py'),
+    ('vp_phonetics', 'vp_core/phonetics.py'),
+    ('vp_marks', 'vp_core/marks.py'),
+    ('vp_typeset', 'vp_core/typeset.py'),
     ('vp_glue', 'tdscripts/glue.py'),
 ]
 CALLBACKS = [

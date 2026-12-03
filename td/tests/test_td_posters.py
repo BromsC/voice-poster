@@ -223,3 +223,68 @@ def test_live_colonies(td, report, tmp_path):
            'mic %s; %d dots, %d cells (%d main), grain %s; png %s; cleared %s; exited %s'
            % (mic_on, n, cells, mains, grain, pngs, cleared, exited), ok)
     assert ok
+
+
+def test_marks_colour_type(td, report, tmp_path, capsys):
+    """IPA symbols / colour modes / type go through the glyph_text Text TOP (fake: PIL) and change the poster."""
+    env, c = td
+    c.par.Demo.pulse()
+    c.par.Previewwidth = 400
+    env.step()
+    s = c.op('vp_glue').module.studio(c)
+
+    def draw():
+        env.step()
+        while s.busy():
+            env.step()
+        env.step()
+        p, o = c.op('poster').image, c.op('overlay').image
+        return (None if p is None else p.copy()), (None if o is None else o.copy())
+
+    c.par.Organism = 'forms'
+    base, ov = draw()
+    type_px = int((ov[..., 3] > 0).sum()) if ov is not None else 0
+    res = {}
+    for marks, mode in (('dots', 'sound'), ('dots', 'three'), ('ipa', 'mono'), ('ipa', 'highlight'), ('ipa', 'sound'),
+                        ('ipa', 'three')):
+        c.par.Marks = marks
+        c.par.Colormode = mode
+        img, _ = draw()
+        rgb = img[..., :3].astype(int)
+        coloured = int((np.abs(rgb - rgb.mean(-1, keepdims=True)).max(-1) > 30).sum())
+        res[marks + '/' + mode] = (not np.array_equal(img, base), coloured)
+    c.par.Theme = 'ember'
+    env.step()
+    env.step()
+    from vp_core import phonetics as PH
+    from vp_core import params as PRM
+    col1 = PRM.rgb_hex((c.par.Col1r.eval(), c.par.Col1g.eval(), c.par.Col1b.eval()))
+    theme_ok = col1 == PH.THEMES['ember'][1][0]
+    c.par.Col1r = 0.0
+    c.par.Col1g = 0.0
+    c.par.Col1b = 0.0
+    env.step()
+    env.step()
+    custom = str(c.par.Theme.eval()) == 'custom'
+    c.par.Ipaline = True
+    c.par.Title = 'Röst|ɕ ʂ ŋ'
+    _, ov2 = draw()
+    type_px2 = int((ov2[..., 3] > 0).sum())
+    c.par.Dpi = 50
+    c.par.Format = 'A4'
+    c.par.Exportpng.pulse()
+    env.step()
+    exp = os.path.join(str(tmp_path), 'exports')
+    pngs = [f for f in os.listdir(exp) if f.endswith('.png')] if os.path.isdir(exp) else []
+    out = capsys.readouterr().out
+    errors = [ln for ln in out.splitlines() if 'error' in ln.lower() or 'missing' in ln.lower()]
+    ok = (type_px > 500 and type_px2 > type_px and all(ch for ch, _ in res.values())
+          and res['ipa/highlight'][1] > 500 and res['dots/three'][1] > 500 and res['ipa/mono'][1] < 50
+          and theme_ok and custom and len(pngs) == 1 and not errors)
+    report('Marks / Colour / Layout through glyph_text: dots sound / three, IPA mono / highlight / sound / three; '
+           'Theme; IPA line; Export PNG',
+           'type px %d -> %d with IPA line; ' % (type_px, type_px2)
+           + ', '.join('%s changed %s coloured px %d' % (k, v[0], v[1]) for k, v in res.items())
+           + '; theme ember -> Col1 %s (%s), custom %s; png %s; errors %s' % (col1, theme_ok, custom, pngs, errors[:3]),
+           ok)
+    assert ok

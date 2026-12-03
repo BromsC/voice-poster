@@ -181,6 +181,27 @@ def _poster_network(c, mic):
     ocb = _text_dat(c, 'overlay_callbacks', SOURCES['overlay_callbacks'], x0 + 200, 550)
     if setp(ov, 'callbacks', ocb.path) is None:
         raise RuntimeError('cannot attach callbacks to the overlay Script TOP')
+    # glyph_text draws the symbols and the type one string at a time; vp_glue reads it back (numpyArray) into the
+    # numpy poster. It is not wired to anything. Every parameter vp_glue sets is set here once, so a wrong name
+    # shows up as a build warning (with the closest real names).
+    gt = c.create(_optype('textTOP'), 'glyph_text')
+    gt.nodeX, gt.nodeY = x0 + 200, 700
+    r = menu_pick(gt, 'outputresolution', ['custom'])
+    if r:
+        setp(gt, 'outputresolution', r)
+    setp(gt, 'resolutionw', 256)
+    setp(gt, 'resolutionh', 256)
+    for n in ('alignx', 'aligny'):
+        m = menu_pick(gt, n, ['center'])
+        if m:
+            setp(gt, n, m)
+    for n, v in (('fontcolorr', 1.0), ('fontcolorg', 1.0), ('fontcolorb', 1.0), ('bgalpha', 0.0), ('font', 'Inter'),
+                 ('fontsizex', 64.0), ('text', 'voice')):
+        setp(gt, n, v)
+    opt = [n for n in ('bold', 'fontsizey', 'fontautosize', 'wordwrap', 'fontalpha', 'fontfile', 'bgcolorr')
+           if _getpar(gt, n) is not None]
+    print('[voice_poster] glyph_text optional parameters found: %s; evalTextSize: %s'
+          % (', '.join(opt) or 'none', hasattr(gt, 'evalTextSize')))
     comp = c.create(_optype('overTOP'), 'compose')
     comp.nodeX, comp.nodeY = x0 + 400, 300
     _wire(ov, comp)               # first input goes over the second
