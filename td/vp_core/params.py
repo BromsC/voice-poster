@@ -84,8 +84,9 @@ SPECS = [
     # Colonies: live (v3)
     ('Organism', 'Live', 'Live colonies (microphone)', None, 'toggle', False, None, None, ('bloom',)),
     ('Organism', 'Liveclear', 'Clear live colonies', None, 'pulse', None, None, None, ('bloom',)),
+    ('Organism', 'Liveexit', 'Exit live view', None, 'pulse', None, None, None, ('bloom',)),
     ('Organism', 'Livefade', 'Live: fade', 'liveFade', 'float', 0.03, 0.0, 0.2, ('bloom',)),
-    ('Organism', 'Livesens', 'Live: mic sensitivity', 'sens', 'float', 0.6, 0.1, 1.0, ('bloom',)),
+    ('Organism', 'Livesens', 'Live: mic sensitivity', 'sens', 'float', 0.6, 0.0, 1.0, ('bloom',)),
     ('Organism', 'Livegap', 'Live: new speaker after silence (s)', 'speakerGap', 'float', 3.0, 0.5, 10.0, ('bloom',)),
     ('Organism', 'Livemain', 'Live: main colony size', 'mainSize', 'float', 1.0, 0.3, 2.5, ('bloom',)),
     ('Organism', 'Livetau', 'Live: main colony growth time (s)', 'mainTau', 'float', 12.0, 2.0, 40.0, ('bloom',)),

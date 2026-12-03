@@ -184,3 +184,42 @@ def test_every_ported_organism_draws(td, report):
     report('every ported organism draws a poster in TD (demo voice)',
            ', '.join('%s std %.1f' % r for r in res) + '; all different: %s' % distinct, ok)
     assert ok
+
+
+def test_live_colonies(td, report, tmp_path):
+    env, c = td
+    sig = signals.speech_bursts(n_bursts=3)
+    env.mic = fake_td.chunker(sig['x'], signals.SR)
+    c.par.Previewwidth = 400
+    c.par.Organism = 'bloom'
+    c.par.Source = 'test'                 # analyser on the test signal: only the live flag keeps the mic on
+    env.step()
+    mic_off = not c.op('in_mic').par.active.eval()
+    c.par.Live = True
+    env.step()
+    mic_on = bool(c.op('in_mic').par.active.eval())
+    s = c.op('vp_glue').module.studio(c)
+    for _ in range(int(len(sig['x']) / signals.SR * fake_td.FPS)):
+        env.step()
+    lv = s.live
+    n, cells, mains = lv.count(), len(lv.cells), sum(1 for x in lv.cells if x['main'])
+    img = c.op('poster').image
+    grain = img is not None and float(img[..., 0].std()) > 3
+    c.par.Dpi = 50
+    c.par.Format = 'A4'
+    c.par.Exportpng.pulse()
+    pngs = [f for f in os.listdir(os.path.join(str(tmp_path), 'exports')) if f.startswith('live_')]
+    c.par.Liveclear.pulse()
+    env.step()
+    cleared = lv.count() == 0
+    c.par.Liveexit.pulse()
+    env.step()
+    env.step()
+    exited = not s.live_view and not s.live_listening and not c.par.Live.eval() and \
+        not c.op('in_mic').par.active.eval()
+    mic_on = mic_on and mic_off
+    ok = mic_on and n > 1000 and cells >= 2 and mains >= 1 and grain and len(pngs) == 1 and cleared and exited
+    report('Live colonies: Live on (mic on) -> speech grows colonies; Export PNG; Clear; Exit live view',
+           'mic %s; %d dots, %d cells (%d main), grain %s; png %s; cleared %s; exited %s'
+           % (mic_on, n, cells, mains, grain, pngs, cleared, exited), ok)
+    assert ok

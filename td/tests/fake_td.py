@@ -40,6 +40,7 @@ BUILTIN = {
     'audiooscillatorCHOP': {'wavetype': ('sine', ['sine', 'triangle', 'square', 'ramp', 'pulse']),
                             'frequency': 440.0, 'amp': 1.0, 'rate': 44100},
     'switchCHOP': {'index': 0},
+    'constantCHOP': {'const0name': '', 'const0value': 0.0},
     'audiodeviceoutCHOP': {'active': 1, 'volume': 1.0},
     'scriptCHOP': {'callbacks': ''},
     'scriptTOP': {'callbacks': ''},

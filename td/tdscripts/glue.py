@@ -195,6 +195,32 @@ def show_organism(comp, mode):
             _append(page, s, st.get(s[1]))
         except Exception:
             _append(page, s, None)
+    live(comp, mode == 'bloom' and bool(st.get('Live', False)))
+
+
+def live(comp, on):
+    """Live colonies on (listening; the microphone is switched on via live_flag) or paused."""
+    s = studio(comp)
+    if on and not s.live_listening:
+        stop(comp)
+        s.live_start()
+    elif not on and s.live_listening:
+        s.live_pause()
+        if comp.fetch('vp_video', None, search=False):
+            video_end(comp)
+    if not on and values(comp).get('Organism') != 'bloom':
+        s.live_exit()
+    f = comp.op('live_flag')
+    if f is not None:
+        p = _par(f, 'const0value')
+        if p is not None and p.eval() != (1 if on else 0):
+            p.val = 1 if on else 0
+
+
+def set_par(comp, name, value):
+    p = _par(comp, name)
+    if p is not None:
+        p.val = value
 
 
 # ------------------------------------------------------------------------------------------- voices
@@ -316,6 +342,27 @@ def save_audio(comp):
 
 def video_start(comp):
     s = studio(comp)
+    vals = values(comp)
+    mv = comp.op('video_out')
+    if s.live_view and vals.get('Organism') == 'bloom':
+        if not s.live_listening:
+            log('Export video: go live first, then record')
+            return
+        W = int(vals.get('Videowidth', 1080)) // 2 * 2
+        H = int(round(W * math.sqrt(2))) // 2 * 2
+        P = web_params(comp, vals)
+        path = os.path.join(export_folder(comp, vals), s.file_base(P, 0) + '.mov')
+        comp.store('vp_video', {'path': path, 'size': (W, H), 'live': True})
+        mv.par.file = path
+        mic = comp.op('in_mic')
+        if mic is not None:
+            mv.par.audiochop = mic.path
+        mv.par.record = True
+        log('recording live video %d x %d to %s (press Export video again to stop)' % (W, H, path))
+        return
+    pl = comp.op('voice_player')
+    if pl is not None and mv is not None:
+        mv.par.audiochop = pl.path
     if s.entry() is None or s.playing:
         log('Export video: needs a voice and playback stopped')
         return
@@ -390,13 +437,18 @@ def on_pulse(comp, name):
     elif name == 'Exportpng':
         export_png(comp)
     elif name == 'Exportvideo':
-        video_start(comp)
+        if comp.fetch('vp_video', None, search=False) and s.live_view:
+            video_end(comp)                  # live: a second press stops the recording
+        else:
+            video_start(comp)
     elif name == 'Saveaudio':
         save_audio(comp)
     elif name == 'Liveclear':
-        lv = getattr(s, 'live', None)
-        if lv is not None:
-            lv.clear()
+        s.live_clear()
+    elif name == 'Liveexit':
+        s.live_exit()
+        if vals.get('Live'):
+            run_later(comp, 'set_par', 'Live', False)
 
 
 def on_value(comp, name, val):
@@ -419,6 +471,8 @@ def on_value(comp, name, val):
             p = _par(comp, 'Voice')
             if p is not None:
                 p.menuLabels = labels
+    elif name == 'Live':
+        live(comp, bool(val))
     elif name == 'Record':
         if val:
             s.record_start()
@@ -470,13 +524,13 @@ def frame(comp):
             stop(comp)
     sz = size(comp, vals, video['size'] if video else None)
     key = repr((sorted(P.items()), vals.get('Variation'), sz, s.current, len(s.entries)))
-    if s.playing or s.busy() or key != comp.fetch('vp_drawn', '', search=False):
+    if s.playing or s.busy() or s.live_listening or key != comp.fetch('vp_drawn', '', search=False):
         comp.store('vp_drawn', key)
         for n in ('poster', 'overlay'):
             o = comp.op(n)
             if o is not None:
                 o.cook(force=True)
-    if s.recording:
+    if s.recording or s.live_listening:
         r = comp.op('recorder')
         if r is not None:
             r.cook(force=True)
@@ -531,8 +585,12 @@ def cook_overlay(comp, scriptOp):
 
 def cook_recorder(comp, scriptOp):
     s = studio(comp)
-    if s.recording and len(scriptOp.inputs):
+    if (s.recording or s.live_listening) and len(scriptOp.inputs):
         inp = scriptOp.inputs[0]
         if inp.numChans and inp.numSamples:
-            s.record_feed(inp.numpyArray(), inp.rate)
+            x = inp.numpyArray()
+            if s.recording:
+                s.record_feed(x, inp.rate)
+            if s.live_listening:
+                s.live_feed(x, inp.rate)
     scriptOp.clear()

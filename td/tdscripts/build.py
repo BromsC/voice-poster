@@ -274,7 +274,12 @@ def _build_inside(c, keep=None):
     # inputs
     mic = c.create(_optype('audiodeviceinCHOP'), 'in_mic')
     mic.nodeX, mic.nodeY = 0, 200
-    setp(mic, 'active', Expr("parent().par.Source.eval() == 'mic' or bool(parent().par.Record.eval())"))
+    flag = c.create(_optype('constantCHOP'), 'live_flag')        # 1 while the live colonies listen
+    flag.nodeX, flag.nodeY = 0, 350
+    setp(flag, 'const0name', 'live')
+    setp(flag, 'const0value', 0)
+    setp(mic, 'active', Expr("parent().par.Source.eval() == 'mic' or bool(parent().par.Record.eval()) or "
+                             "op('live_flag').par.const0value.eval() > 0"))
     setp(mic, 'bufferlength', 0.05)
 
     fin = c.create(_optype('audiofileinCHOP'), 'in_file')

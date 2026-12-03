@@ -33,6 +33,7 @@ DEFAULTS = {
     'sgGap': 0.15, 'sgRows': 4, 'sgRowGap': 0.25, 'sgInner': 0.25, 'sgSweep': 360, 'sgStart': 0, 'sgLoud': 0,
     'sgWarpPitch': 0, 'sgWarpNoise': 0, 'sgWarpFreq': 4, 'sgJitter': 0.5,
     'bdRound': 1, 'bdLight': 0.7, 'bdDrift': 0.6, 'bdLayer': 1, 'bdShadow': 1, 'bdSoft': 1,
+    'liveFade': 0.03, 'sens': 0.6, 'speakerGap': 3, 'mainSize': 1, 'mainTau': 12, 'satSize': 1, 'satSpread': 1,
     'chPlate': 'square', 'chMaterial': 'brass', 'chF1': 60, 'chQ': 60, 'chDrive': 'centre', 'chMemory': 'live',
     'chSand': 45, 'chHop': 1, 'chGain': 6, 'chHops': 3, 'chCreep': 1, 'chDrift': 1, 'chExposure': 'final', 'chRes': 1,
     'chFall': True, 'chPowder': False, 'chEdge': True,
@@ -91,6 +92,8 @@ def _load_pkg(name):
         from . import forms as m
     elif name == 'bodies':
         from . import bodies as m
+    elif name == 'colonies':
+        from . import colonies as m
     else:
         raise KeyError(name)
     return m

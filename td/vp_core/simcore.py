@@ -85,6 +85,33 @@ def energy_all(F, contrast):
     return E
 
 
+def count_walk(rng, c, per=5):
+    """The web's grain loop `n = floor(c) + (rng() < c % 1); while (n--) { ...per rng() calls... }` for every c in
+    order, with the same random numbers. Returns (index of c per grain, (grains, per) values); advances rng."""
+    c = np.asarray(c, np.float64).ravel()
+    if not c.size:
+        return np.zeros(0, np.int64), np.zeros((0, per))
+    fl = np.floor(c)
+    fr = (c - fl).tolist()                       # = c % 1 (exact for c >= 0)
+    fl = fl.astype(np.int64)
+    need = c.size + per * (int(fl.sum()) + c.size)
+    vals = rng.peek_at(np.arange(1, need + 1, dtype=np.uint64))
+    vl = vals.tolist() if need < 4_000_000 else vals
+    ns, starts = [0] * c.size, [0] * c.size
+    p = 0
+    for q, f in enumerate(fl.tolist()):
+        n = f + (1 if vl[p] < fr[q] else 0)
+        ns[q] = n
+        starts[q] = p + 1
+        p += 1 + per * n
+    rng.skip(p)
+    ns = np.array(ns, np.int64)
+    qi = np.repeat(np.arange(c.size), ns)
+    k = np.arange(qi.size) - np.repeat(np.cumsum(ns) - ns, ns)
+    base = np.array(starts, np.int64)[qi] + per * k
+    return qi, vals[base[:, None] + np.arange(per)[None, :]]
+
+
 class Occ:
     """makeOcc(G): coarse occupancy grid so an organism can feel where it already grew."""
 
@@ -104,6 +131,9 @@ class Occ:
         if 0 <= gx < self.G and 0 <= gy < self.GH:
             q = gy * self.G + gx
             self.g[q] = np.float32(float(self.g[q]) + v)
+
+    def decay(self, f):
+        self.g *= np.float32(f)
 
     def emptiest(self, rng, tries=40):
         best, bv = None, 1e9

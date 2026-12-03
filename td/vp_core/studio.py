@@ -22,6 +22,7 @@ try:
     from . import audio_io as AIO
     from . import params as PR
     from . import debugview as DV
+    from . import colonies as CO
 except ImportError:                     # TouchDesigner: sibling Text DATs
     J = op('vp_jsmath').module          # noqa: F821
     WF = op('vp_webfeat').module        # noqa: F821
@@ -30,9 +31,10 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     AIO = op('vp_audio_io').module      # noqa: F821
     PR = op('vp_params').module         # noqa: F821
     DV = op('vp_debugview').module      # noqa: F821
+    CO = op('vp_colonies').module       # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
-PORTED = ('forms', 'bodies')                     # organisms ported so far (the others show a notice)
+PORTED = ('forms', 'bodies', 'bloom')                     # organisms ported so far (the others show a notice)
 
 
 class Entry:
@@ -115,6 +117,11 @@ class Studio:
         # recording
         self.recording = False
         self._rec, self._rec_sr = [], None
+        # live colonies (v3): the microphone grows colonies in real time
+        self.live = None
+        self.live_listening = False
+        self.live_view = False
+        self.live_layer, self.live_key, self.live_lastT = None, None, None
 
     # ------------------------------------------------------------------ messages
     def say(self, msg):
@@ -322,6 +329,8 @@ class Studio:
         Transform TOP). Not playing: the full poster (cached)."""
         now = time.perf_counter() if now is None else now
         mode = P['mode']
+        if mode == 'bloom' and self.live_view:
+            return self._live_frame(P, W, H, now)
         d, vs = self.dots(P, variation, now)
         col = PO.tone(P, vs[0] if vs else None)
         if mode not in PORTED:
@@ -374,12 +383,77 @@ class Studio:
         Transparent Canvas."""
         cv = R.Canvas(W, H, transparent=True)
         e = self.entry()
-        if self.playing and P.get('liveSpec') and e is not None and e.F is not None:
+        if P['mode'] == 'bloom' and self.live_view:
+            if self.live_listening and P.get('liveSpec') and self.live is not None:
+                col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+                live_spec(cv, W, H, col['fg'], self.live.spec ** P['contrast'])
+        elif self.playing and P.get('liveSpec') and e is not None and e.F is not None:
             col = PO.tone(P, e.voice())
             F = e.F
             fi = min(F.N - 1, int(math.floor(self.progress(now) * F.N)))
-            live_spec(cv, W, H, col['fg'], F, fi, P['contrast'])
+            live_spec(cv, W, H, col['fg'], F.spec[fi].astype(np.float64) ** P['contrast'])
         return cv
+
+    # ------------------------------------------------------------------ live colonies
+    def live_start(self):
+        if self.live is None:
+            self.live = CO.Live()
+        self.stop()
+        self.live_listening = True
+        self.live_view = True
+        self.live_lastT = None
+        self.say('live: listening (speak into the microphone)')
+
+    def live_pause(self):
+        if self.live_listening:
+            self.say('live: paused - export a PNG, clear, or go live again')
+        self.live_listening = False
+        self.live_lastT = None
+
+    def live_exit(self):
+        self.live_pause()
+        self.live_view = False
+
+    def live_clear(self):
+        if self.live is not None:
+            self.live.clear()
+
+    def live_feed(self, x, sr):
+        if self.live_listening and self.live is not None:
+            self.live.feed(x, sr)
+
+    def _live_frame(self, P, W, H, now):
+        """liveDraw(): analyse + grow, new dots into a persistent layer that fades with age."""
+        if self.live is None:
+            self.live = CO.Live()
+        lv = self.live
+        col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+        dt = 0.0 if self.live_lastT is None else min(0.1, max(0.0, now - self.live_lastT))
+        self.live_lastT = now
+        fresh = lv.step(dt, P) if self.live_listening and dt > 0 else None
+        minPx = 1.5 if W > 2000 else 0.6
+        key = (W, H, col['fg'], P['liveFade'])
+        if self.live_layer is None or key != self.live_key or lv.cleared:
+            self.live_layer = R.Canvas(W, H, transparent=True)
+            for L, (a, al) in enumerate(lv.levels(P)):
+                if len(a):
+                    sz = np.maximum(minPx, a[:, 2] * W)
+                    self.live_layer.squares(a[:, 0] * W - sz / 2, a[:, 1] * W - sz / 2, sz, col['fg'], al)
+            self.live_key = key
+            lv.cleared = False
+        elif fresh is not None:
+            if P['liveFade'] > 0:
+                self.live_layer.fade((1 - P['liveFade']) ** dt)
+            for L, a in enumerate(fresh):
+                if len(a):
+                    sz = np.maximum(minPx, a[:, 2] * W)
+                    self.live_layer.squares(a[:, 0] * W - sz / 2, a[:, 1] * W - sz / 2, sz, col['fg'], J.ALPHA[L])
+        if self.live_listening and P['liveFade'] > 0 and lv.time - lv.lastPrune > 1.2:
+            lv.prune(P)
+        if not self.live_listening:
+            lv.pulseV *= 0.7
+        self.camera = 1 + P['pulse'] * lv.pulseV * 0.05
+        return self.live_layer.over(col['bg'])
 
     def _notice(self, W, H, col, lines):
         cv = R.Canvas(W, H, col['bg'])
@@ -390,14 +464,26 @@ class Studio:
     def export_png(self, P, variation, path, W, H, dpi=300):
         """Full poster at W x H (e.g. A3 300 dpi = 3508 x 4961), drawn in horizontal strips so big formats fit in
         memory."""
-        d, vs = self.dots(P, variation, wait=False)
-        col = PO.tone(P, vs[0] if vs else None)
+        live = P['mode'] == 'bloom' and self.live_view and self.live is not None
+        if live:                                    # renderLiveFull: every stored dot, faded by age
+            col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+            lvl = self.live.levels(P)
+        else:
+            d, vs = self.dots(P, variation, wait=False)
+            col = PO.tone(P, vs[0] if vs else None)
         rows = []
         strip = max(64, int(4_000_000 // max(1, W)))
+        minPx = 1.5 if W > 2000 else 0.6
         for y0 in range(0, H, strip):
             h = min(strip, H - y0)
             cv = R.Canvas(W, h, col['bg'])
-            PO.draw_dots_mono(cv, _shift(d.levels, y0 / W), W, col['fg'])
+            if live:
+                for a, al in lvl:
+                    if len(a):
+                        sz = np.maximum(minPx, a[:, 2] * W)
+                        cv.squares(a[:, 0] * W - sz / 2, a[:, 1] * W - y0 - sz / 2, sz, col['fg'], al)
+            else:
+                PO.draw_dots_mono(cv, _shift(d.levels, y0 / W), W, col['fg'])
             rows.append(cv.rgba_u8())
         img = np.concatenate(rows, axis=0)
         R.write_png(path, img, dpi=dpi)
@@ -406,6 +492,8 @@ class Studio:
     def file_base(self, P, variation):
         e = self.entry()
         name = (e.name if e else 'voice') or 'voice'
+        if P['mode'] == 'bloom' and self.live_view:
+            return 'live_' + time.strftime('%Y-%m-%d-%H-%M-%S')
         safe = ''.join(c if c.isalnum() else '-' for c in name).strip('-') or 'voice'
         return 'poster_%s_%s_v%d' % (safe, P['mode'], variation)
 
@@ -455,15 +543,15 @@ def _draw_range(cv, levels, W, colour, t0, t1, pop=None):
         cv.squares(d[:, 0] * W - s / 2, d[:, 1] * W - s / 2, s, colour, J.ALPHA[L])
 
 
-def live_spec(cv, W, H, colour, F, fi, contrast):
-    """drawLiveSpec(): the current spectrum as 48 columns of grain along the bottom."""
+def live_spec(cv, W, H, colour, energies):
+    """drawLiveSpec(): the current spectrum (48 energies, spec ** contrast) as columns of grain along the bottom."""
     mx, y0 = W * 0.06, H * 0.935
     cw = (W - 2 * mx) / 48
     d = max(1, W * 0.003)
     rows = 10
     xs, ys, al = [], [], []
     for b in range(48):
-        e = float(F.spec[fi, b]) ** contrast
+        e = float(energies[b])
         n = J.js_round(e * rows)
         for k in range(n):
             xs.append(mx + b * cw + (cw - d) / 2)

@@ -42,6 +42,9 @@ POSTER_CASES = {
                          2, 'exact'),
     'bodies_hum_dark': ('hum', {'mode': 'bodies', 'tone': 'dark', 'bdRound': 1.6, 'bdSoft': 0.3, 'bdLight': 0.4, 'growth': 1.3,
                                 'avoid': 0.2}, 5, 'exact'),
+    'colonies_demo': ('demo', {'mode': 'bloom'}, 0, 'exact'),
+    'colonies_speech_v4': ('speech', {'mode': 'bloom', 'growth': 2.2, 'chaos': 2.4, 'pitchAmp': 1.5, 'rough': 1.5,
+                                      'weight': 2, 'contrast': 1.6}, 4, 'exact'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
