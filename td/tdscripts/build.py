@@ -135,19 +135,112 @@ def _report_menu(o, name):
         _log('  %s.par.%s menu = %s (now %r)' % (o.name, name, list(p.menuNames), p.eval()))
 
 
+def _old_values(old):
+    """Custom parameter values of the previous build (so a rebuild keeps the settings)."""
+    keep = {}
+    try:
+        pars = list(old.customPars)
+    except Exception:
+        pars = [p for p in old.pars() if getattr(p, 'isCustom', False)]
+    for p in pars:
+        try:
+            if not getattr(p, 'isPulse', False):
+                keep[p.name] = p.eval()
+        except Exception:
+            pass
+    try:
+        st = old.fetch('vp_values', None, search=False)
+        if st:
+            for k, v in st.items():
+                keep.setdefault(k, v)
+    except Exception:
+        pass
+    for base in ('Col1', 'Col2', 'Col3'):
+        if base + 'r' in keep:
+            keep[base] = (keep[base + 'r'], keep[base + 'g'], keep[base + 'b'])
+    return keep
+
+
+def _poster_network(c, mic):
+    """poster (grain, Script TOP) -> camera (Transform TOP: pulse / push-in) -> compose (Over TOP, with overlay on
+    top) -> out_poster (Null TOP, the container's output). voice_player + voice_out play the voice; recorder collects
+    the microphone while Record is on; video_out records out_poster + the voice."""
+    x0 = 1000
+    po = c.create(_optype('scriptTOP'), 'poster')
+    po.nodeX, po.nodeY = x0, 250
+    cb = _text_dat(c, 'poster_callbacks', SOURCES['poster_callbacks'], x0, 400)
+    if setp(po, 'callbacks', cb.path) is None:
+        raise RuntimeError('cannot attach callbacks to the poster Script TOP')
+    cam = c.create(_optype('transformTOP'), 'camera')
+    cam.nodeX, cam.nodeY = x0 + 200, 250
+    _wire(po, cam)
+    setp(cam, 'sx', 1.0)
+    setp(cam, 'sy', 1.0)
+    ov = c.create(_optype('scriptTOP'), 'overlay')
+    ov.nodeX, ov.nodeY = x0 + 200, 400
+    ocb = _text_dat(c, 'overlay_callbacks', SOURCES['overlay_callbacks'], x0 + 200, 550)
+    if setp(ov, 'callbacks', ocb.path) is None:
+        raise RuntimeError('cannot attach callbacks to the overlay Script TOP')
+    comp = c.create(_optype('overTOP'), 'compose')
+    comp.nodeX, comp.nodeY = x0 + 400, 300
+    _wire(ov, comp)               # first input goes over the second
+    _wire(cam, comp)
+    out = c.create(_optype('nullTOP'), 'out_poster')
+    out.nodeX, out.nodeY = x0 + 600, 300
+    _wire(comp, out)
+
+    pl = c.create(_optype('audiofileinCHOP'), 'voice_player')
+    pl.nodeX, pl.nodeY = x0, -100
+    sq = menu_pick(pl, 'playmode', ['sequential'])
+    if sq:
+        setp(pl, 'playmode', sq)
+    setp(pl, 'play', False)
+    rp = menu_pick(pl, 'repeat', ['off', 'no', 'once']) if _getpar(pl, 'repeat') is not None else None
+    if rp:
+        setp(pl, 'repeat', rp)
+    unit = menu_pick(pl, 'cuepointunit', ['seconds', 'S']) if _getpar(pl, 'cuepointunit') is not None else None
+    if unit:
+        setp(pl, 'cuepointunit', unit)
+    vo = c.create(_optype('audiodeviceoutCHOP'), 'voice_out')
+    vo.nodeX, vo.nodeY = x0 + 200, -100
+    _wire(pl, vo)
+    setp(vo, 'active', False)
+
+    rec = c.create(_optype('scriptCHOP'), 'recorder')
+    rec.nodeX, rec.nodeY = 200, 300
+    _wire(mic, rec)
+    rcb = _text_dat(c, 'recorder_callbacks', SOURCES['recorder_callbacks'], 200, 450)
+    if setp(rec, 'callbacks', rcb.path) is None:
+        raise RuntimeError('cannot attach callbacks to the recorder Script CHOP')
+
+    mv = c.create(_optype('moviefileoutTOP'), 'video_out')
+    mv.nodeX, mv.nodeY = x0 + 800, 300
+    _wire(out, mv)
+    setp(mv, 'record', False)
+    setp(mv, 'audiochop', pl.path)
+    vt = menu_pick(mv, 'type', ['movie'])
+    if vt:
+        setp(mv, 'type', vt)
+
+    vd = _text_dat(c, 'voice_data', '', x0 + 600, 100)
+    vd.nodeX, vd.nodeY = x0 + 600, 100
+
+
 def build():
     root = op('/project1') or me.parent()
     old = root.op('voice_poster')
+    keep = {}
     if old is not None:
         if me.path.startswith(old.path + '/'):
             raise RuntimeError('this script is inside %s; drop it into %s instead and run it again'
                                % (old.path, root.path))
+        keep = _old_values(old)
         old.destroy()
     c = root.create(_optype('containerCOMP'), 'voice_poster')
     try:
         if me.parent() == root:
             c.nodeX, c.nodeY = me.nodeX + 250, me.nodeY
-        _build_inside(c)
+        _build_inside(c, keep)
     except Exception:
         try:
             c.destroy()
@@ -157,18 +250,31 @@ def build():
     return c
 
 
-def _build_inside(c):
+def _build_inside(c, keep=None):
+    keep = keep or {}
     runtime = _exec_module('vp_runtime')
-    _custom_pars(c, runtime['PAR_SPECS'])
 
     # code (Text DATs, imported as modules by the callbacks)
     for i, name in enumerate(MODULE_DATS):
-        _text_dat(c, name, SOURCES[name], 0, -600 - 130 * i)
+        _text_dat(c, name, SOURCES[name], -200 * (i // 8), -600 - 130 * (i % 8))
+
+    # parameters: the poster pages (Voices ... Output), then phase 1 (Input, Analysis, Debug)
+    glue = c.op('vp_glue').module
+    mode = glue.create_pages(c, keep)
+    _custom_pars(c, runtime['PAR_SPECS'])
+    for name, v in keep.items():
+        p = _getpar(c, name)
+        if p is not None and any(name == s[1] for s in runtime['PAR_SPECS']):
+            try:
+                p.val = v
+            except Exception:
+                pass
+    _log('poster pages created, organism %s; %d settings kept from the previous build' % (mode, len(keep)))
 
     # inputs
     mic = c.create(_optype('audiodeviceinCHOP'), 'in_mic')
     mic.nodeX, mic.nodeY = 0, 200
-    setp(mic, 'active', Expr("parent().par.Source.eval() == 'mic'"))
+    setp(mic, 'active', Expr("parent().par.Source.eval() == 'mic' or bool(parent().par.Record.eval())"))
     setp(mic, 'bufferlength', 0.05)
 
     fin = c.create(_optype('audiofileinCHOP'), 'in_file')
@@ -220,9 +326,7 @@ def _build_inside(c):
     dcb = _text_dat(c, 'debug_callbacks', SOURCES['debug_callbacks'], 800, -100)
     if setp(dv, 'callbacks', dcb.path) is None:
         raise RuntimeError('cannot attach callbacks to the debug_view Script TOP')
-    setp(c, 'top', dv.path)
-    setp(c, 'w', 1280)
-    setp(c, 'h', 720)
+    _poster_network(c, mic)
 
     # per-frame driver + pulse buttons
     fx = c.create(_optype('executeDAT'), 'frame_exec')
@@ -234,13 +338,15 @@ def _build_inside(c):
     px.text = SOURCES['par_exec']
     px.nodeX, px.nodeY = 800, -300
     setp(px, 'op', c.path)
-    setp(px, 'pars', 'Calibrate Reset Restart')
+    setp(px, 'pars', '*')
     setp(px, 'onpulse', True)
-    setp(px, 'valuechange', False)
+    setp(px, 'valuechange', True)
     setp(px, 'active', True)
 
     # first cooks: surface errors right away
-    for o in (an, dv):
+    glue.refresh_voices(c)
+    glue.show_view(c)
+    for o in (an, dv, c.op('poster'), c.op('overlay')):
         try:
             o.cook(force=True)
         except Exception as e:
@@ -279,8 +385,8 @@ def main():
     print('[voice_poster] built %s  (%d warnings)' % (c.path, len(WARN)))
     for m in WARN:
         print('[voice_poster]   warning: ' + m)
-    print('[voice_poster] open the panel: right-click %s/debug_view > View..., or turn on the viewer of %s'
-          % (c.path, c.path))
+    print('[voice_poster] the poster shows in the viewer of %s (Output > Container shows: Poster / Analysis debug '
+          'panel). Voices page: Add demo voice to start.' % c.path)
     return c
 
 

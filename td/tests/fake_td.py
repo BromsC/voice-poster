@@ -35,7 +35,8 @@ BUILTIN = {
     'audiodeviceinCHOP': {'active': 1, 'bufferlength': 0.1, 'device': ('default', ['default', 'mic2']),
                           'driver': ('default', ['default', 'asio'])},
     'audiofileinCHOP': {'file': '', 'play': 1, 'playmode': ('locked', ['locked', 'sequential', 'specify']),
-                        'cuepulse': None, 'cue': 0},
+                        'cuepulse': None, 'cue': 0, 'cuepoint': 0.0,
+                        'cuepointunit': ('samples', ['samples', 'frames', 'seconds'])},
     'audiooscillatorCHOP': {'wavetype': ('sine', ['sine', 'triangle', 'square', 'ramp', 'pulse']),
                             'frequency': 440.0, 'amp': 1.0, 'rate': 44100},
     'switchCHOP': {'index': 0},
@@ -46,6 +47,10 @@ BUILTIN = {
     'textDAT': {},
     'executeDAT': {'framestart': 0, 'frameend': 0, 'active': 1},
     'parameterexecuteDAT': {'op': '', 'pars': '', 'onpulse': 0, 'valuechange': 1, 'active': 1},
+    'transformTOP': {'sx': 1.0, 'sy': 1.0},
+    'overTOP': {},
+    'nullTOP': {},
+    'moviefileoutTOP': {'file': '', 'record': 0, 'audiochop': '', 'type': ('movie', ['movie', 'image', 'imagesequence'])},
 }
 
 
@@ -62,6 +67,8 @@ class Par:
         self.normMin, self.normMax = 0.0, 1.0
         self.label = name
         self.pulses = 0
+        self.page = None
+        self.kind = ''
 
     def eval(self):
         if self.mode == ParMode.EXPRESSION:
@@ -75,11 +82,29 @@ class Par:
 
     def pulse(self):
         self.pulses += 1
+        if self.owner.env.on_pulse:
+            self.owner.env.on_pulse(self)
+
+    def destroy(self):
+        self.owner.par._p.pop(self.name, None)
+        if self.page is not None and self in self.page.pars:
+            self.page.pars.remove(self)
+
+    @property
+    def isPulse(self):
+        return self.val is None and self.kind == 'pulse'
+
+    @property
+    def isCustom(self):
+        return self.page is not None
 
     def __setattr__(self, k, v):
         if k == 'val' and getattr(self, 'menuNames', None) and v not in self.menuNames:
             raise ValueError('%r is not in menu %s' % (v, self.menuNames))
+        old = self.__dict__.get('val', None)
         object.__setattr__(self, k, v)
+        if k == 'val' and self.__dict__.get('page') is not None and old != v and self.owner.env.on_value:
+            self.owner.env.on_value(self, old)
 
 
 class Pars:
@@ -108,31 +133,53 @@ class Page:
     def __init__(self, owner, name):
         self.owner = owner
         self.name = name
+        self.pars = []
 
-    def _append(self, name, val, label=None):
-        if not (name[:1].isupper() and name[1:].islower() or name[1:].isdigit() or len(name) == 1):
-            if not (name[0].isupper() and all(c.islower() or c.isdigit() for c in name[1:])):
-                raise ValueError('bad custom parameter name %s' % name)
+    def _append(self, name, val, label=None, kind=''):
+        if not (name[0].isupper() and all(c.islower() or c.isdigit() for c in name[1:])):
+            raise ValueError('bad custom parameter name %s' % name)
+        if self.owner.par._p.get(name) is not None:
+            raise ValueError('parameter %s already exists' % name)
         p = self.owner.par._add(name, val)
         p.label = label or name
+        p.page = self
+        p.kind = kind
+        self.pars.append(p)
         return [p]
 
+    def appendInt(self, name, label=None):
+        return self._append(name, 0, label, 'int')
+
+    def appendStr(self, name, label=None):
+        return self._append(name, '', label, 'str')
+
+    def appendFolder(self, name, label=None):
+        return self._append(name, '', label, 'folder')
+
+    def appendRGB(self, name, label=None):
+        return [self._append(name + c, 0.0, label, 'rgb')[0] for c in 'rgb']
+
+    def destroy(self):
+        for p in list(self.pars):
+            p.destroy()
+        self.owner._pages.remove(self)
+
     def appendFloat(self, name, label=None):
-        return self._append(name, 0.0, label)
+        return self._append(name, 0.0, label, 'float')
 
     def appendMenu(self, name, label=None):
-        p = self._append(name, '', label)[0]
+        p = self._append(name, '', label, 'menu')[0]
         object.__setattr__(p, 'menuNames', [])
         return [p]
 
     def appendToggle(self, name, label=None):
-        return self._append(name, False, label)
+        return self._append(name, False, label, 'toggle')
 
     def appendPulse(self, name, label=None):
-        return self._append(name, None, label)
+        return self._append(name, None, label, 'pulse')
 
     def appendFile(self, name, label=None):
-        return self._append(name, '', label)
+        return self._append(name, '', label, 'file')
 
 
 class Connector:
@@ -170,6 +217,8 @@ class OP:
         self._module = None
         self._module_text = None
         self.cook_count = 0
+        self._pages = []
+        self.storage = {}
         self.image = None
         self.chans_ = []
         self.numSamples = 1
@@ -235,7 +284,26 @@ class OP:
         return list(self.par._p.values())
 
     def appendCustomPage(self, name):
-        return Page(self, name)
+        pg = Page(self, name)
+        self._pages.append(pg)
+        return pg
+
+    @property
+    def customPages(self):
+        return list(self._pages)
+
+    @property
+    def customPars(self):
+        return [p for pg in self._pages for p in pg.pars]
+
+    def store(self, key, value):
+        self.storage[key] = value
+
+    def fetch(self, key, default=None, search=True, storeDefault=False):
+        return self.storage.get(key, default)
+
+    def unstore(self, key):
+        self.storage.pop(key, None)
 
     def errors(self, recurse=False):
         return ''
@@ -253,7 +321,8 @@ class OP:
         me = me or self
         base = me._parent if me._parent is not None else me
         g = {'op': base.op, 'me': me, 'parent': (lambda n=1: me.parent(n)), 'absTime': self.env.absTime,
-             'ParMode': ParMode, 'run': self.env.run, 'math': math}
+             'ParMode': ParMode, 'run': self.env.run, 'math': math, 'project': self.env.project_info,
+             'ui': self.env.ui}
         g.update(self.env.types)
         return g
 
@@ -338,7 +407,7 @@ OP.numSamples = property(_numsamples_get, _numsamples_set)
 class Env:
     """One fake TouchDesigner session. Feed audio with env.mic = callable(frame) -> (array (chans, n), rate)."""
 
-    def __init__(self, strict=False, missing=None, auto_callbacks=False, fail_create=None):
+    def __init__(self, strict=False, missing=None, auto_callbacks=False, fail_create=None, project_folder=None):
         self.strict = strict
         self.missing = missing or {}
         self.auto_callbacks = auto_callbacks
@@ -354,6 +423,31 @@ class Env:
         self.file = None
         self._phase = {}
         self._cache = {}
+        self.on_pulse = None            # set by connect_par_exec(): pulses / value changes reach par_exec like in TD
+        self.on_value = None
+        self.project_info = types.SimpleNamespace(folder=project_folder or '.')
+        self.msgbox_answer = 1
+        self.ui = types.SimpleNamespace(messageBox=lambda title, msg, buttons=None: self.msgbox_answer)
+
+    def connect_par_exec(self, comp_path='/project1/voice_poster'):
+        """Deliver pulses and value changes of the container's custom parameters to its par_exec DAT."""
+        def px():
+            return self.root.op(comp_path + '/par_exec')
+
+        def pulse(p):
+            if p.owner.path == comp_path and px() is not None:
+                px().module.onPulse(p)
+
+        def value(p, prev):
+            if p.owner.path == comp_path and px() is not None:
+                px().module.onValueChange(p, prev)
+        self.on_pulse, self.on_value = pulse, value
+
+    def flush_runs(self):
+        """Execute scripts queued with run(..., delayFrames=n) (as TD does on the next frames)."""
+        todo, self.ran = self.ran, []
+        for script, _ in todo:
+            exec(script, self.project.td_globals(self.project))
 
     def run(self, script, delayFrames=0, **kw):
         self.ran.append((script, delayFrames))
@@ -368,9 +462,11 @@ class Env:
         return g
 
     def step(self):
-        """Advance one TD frame: frame_exec.onFrameStart (cooks analyzer + debug view)."""
+        """Advance one TD frame: queued run() scripts, then frame_exec.onFrameStart (analyzer, debug view, posters)."""
         self.absTime.frame += 1
         self._cache = {}
+        if self.ran:
+            self.flush_runs()
         fx = self.root.op('/project1/voice_poster/frame_exec')
         fx.module.onFrameStart(self.absTime.frame)
 

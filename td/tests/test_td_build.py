@@ -98,7 +98,7 @@ def test_build_creates_network(capsys, report):
         assert c.par.__getattr__(spec[1]) is not None, spec[1]
     assert c.par.Source.menuNames == ['mic', 'file', 'test'] and c.par.Source.eval() == 'mic'
     assert c.op('analyzer').par.callbacks.eval() == c.op('analyzer_callbacks').path
-    assert c.par.top.eval() == c.op('debug_view').path
+    assert c.par.top.eval() == c.op('out_poster').path
     assert c.op('in_file').par.playmode.eval() == 'sequential'
     assert c.op('par_exec').par.op.eval() == c.path and c.op('frame_exec').par.framestart.eval()
     # the DAT text is byte-identical to the repo sources

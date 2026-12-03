@@ -1,6 +1,9 @@
 # Execute DAT `frame_exec` (from td/tdscripts/frame_exec.py; built by td/tools/bundle.py).
 # Cooks the analyser at the start of every frame, so no audio slice is skipped even when nothing is viewing it,
-# and redraws the debug panel while "Draw debug panel" is on.
+# redraws the debug panel while "Draw debug panel" is on, and drives the posters (vp_glue.frame: playback, cooking
+# the poster TOPs when a setting changed).
+
+import traceback
 
 
 def onFrameStart(frame):
@@ -13,6 +16,10 @@ def onFrameStart(frame):
             d.cook(force=True)
     except Exception as e:
         print('[voice_poster] frame_exec:', e)
+    try:
+        op('vp_glue').module.frame(parent())
+    except Exception:
+        print('[voice_poster] frame_exec posters:\n' + traceback.format_exc())
     return
 
 

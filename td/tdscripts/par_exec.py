@@ -1,5 +1,10 @@
 # Parameter Execute DAT `par_exec` (from td/tdscripts/par_exec.py; built by td/tools/bundle.py).
-# Handles the pulse buttons on the voice_poster container: Calibrate, Reset, Restart.
+# Handles the buttons and value changes on the voice_poster container: Calibrate, Reset, Restart (phase 1) and the
+# poster pages (vp_glue.on_pulse / on_value).
+
+import traceback
+
+PHASE1 = ('Calibrate', 'Reset', 'Restart')
 
 
 def _runtime():
@@ -9,6 +14,12 @@ def _runtime():
 
 
 def onPulse(par):
+    if par.name not in PHASE1:
+        try:
+            op('vp_glue').module.on_pulse(parent(), par.name)
+        except Exception:
+            print('[voice_poster] %s:\n%s' % (par.name, traceback.format_exc()))
+        return
     try:
         name = par.name
         if name == 'Calibrate':
@@ -35,6 +46,10 @@ def onPulse(par):
 
 
 def onValueChange(par, prev):
+    try:
+        op('vp_glue').module.on_value(parent(), par.name, par.eval())
+    except Exception:
+        print('[voice_poster] %s:\n%s' % (par.name, traceback.format_exc()))
     return
 
 

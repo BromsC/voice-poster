@@ -1,0 +1,96 @@
+# Phase 2 port status: visuals
+
+Source of truth: `docs/index.html` (v11) + `docs/v3-live.html` (live colonies). Every setting of the web panel is listed
+here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` = ported, check pending or partial,
+`[ ]` = not yet, `[-]` = not ported (reason given).
+
+## How it is built (short)
+
+- `vp_core/jsmath.py`: `mulberry32`, `hashStr`, `vnoise`, `smooth`, `percentile`, JS rounding, bit-exact with the web
+  (vectorised mulberry32: the value of call *k* is a hash of the counter, so a run of calls is one numpy expression).
+- `vp_core/webfeat.py`: the web `analyse()` (16 kHz, 20 ms frames, same names, ranges, float32 storage) + resampler.
+  Posters use these features so they match the browser; the phase-1 analyser keeps driving the debug panel and live input.
+- `vp_core/organisms/*.py`: one module per organism, same maths and the same random-number order as the web, so the
+  same voice + settings + Variation gives the same dots. Grain loops are vectorised in numpy.
+- `vp_core/poster.py`: dots (6 grey buckets), budget, dust, tone, the numpy rasteriser (anti-aliased squares,
+  exact source-over compositing), accumulation layer for playback, PNG writer.
+- TouchDesigner: one Script TOP `poster` draws everything with numpy (the phase-1 debug panel proved this path).
+  Text (title, keyword, IPA symbols) is rendered by a Text TOP into a glyph cache and composited in numpy.
+- Validation: `td/tools/webref.js` renders the web tool headlessly and dumps its features, dots and PNG for the same
+  sound + settings; `td/tests/test_webparity.py` compares (features, dot positions, image difference).
+
+## Checklist
+
+### 1. Renderer
+- [x] Web analysis port (`analyse`: loud, silent, pitchN, hz, bright, flat, spec[48], mag, cen, pauses, onsets, stats, trim): bit-identical to the browser on 4 test sounds
+- [~] Any sample rate → 16 kHz mono: exact for 16 kHz input; other rates use a windowed-sinc resampler (the browser uses its own, so posters from 44.1 / 48 kHz files can differ very slightly)
+- [x] Seed = hashStr(voice key) XOR (Variation+1)·2654435761 (= web seed in every test); Variation ‹ › Shuffle
+- [x] Dots `[x, y, size, t]` in 6 grey buckets, ALPHA `[0.22, 0.36, 0.5, 0.66, 0.82, 1]`, Grey depth
+- [~] Budget `260000 · density / voices`; Layer all voices (seed + k·101): ported, multi-voice not yet compared with the web
+- [x] Dust (`30000 · dust` dots, t = 0): identical dots
+- [x] Grain density, Grain size, Grey depth, Frequency contrast, Roughness (Grain page)
+- [x] Tone light / dark / auto (median pitch < 165 Hz → dark)
+- [x] Rasteriser: filled squares, min 0.6 px (1.5 px above 2000 px wide), anti-aliased (exact pixel coverage), source-over
+- [x] Grain accumulation while playing: only new dots per frame into a persistent layer (feedback), sparse updates (~25 ms / frame at 800 px)
+- [x] Shared 3D renderer `render3D` (normals, perspective, 500×707 depth buffer, crevice shadow, stipple). Mesh, depth buffer, blur and shading follow the web to the bit; the stipple is drawn with numpy in one go (same statistics, own random numbers): grain counts within 0.2 %, image difference = the grain's own noise
+
+### 2. Organisms (all settings)
+- [x] **Forms**: Thickness, Edge, Tilt toward the light, Spacing, Direction, Perspective, Light, Crevice shadow, Soft edge (+ Growth, Chaos, Scatter, Pitch steering, Roughness)
+- [ ] **Bodies**: Roundness, Light, Drift, Layering, Contact shadow, Soft edge (+ Growth, Chaos, Scatter, Avoid, Pitch, Branching, Width, Roughness)
+- [ ] **Colonies**: Growth, Chaos, Pitch steering, Width, Roughness, Frequency contrast
+- [ ] **Live colonies (v3)**: Go live / Pause, Clear, Fade, Mic sensitivity, New speaker after silence, Main colony size, Main colony growth time, Satellite size, Satellite spread
+- [ ] **Fungus / flower**: Petals, Petal depth, Spiral twist, Clear centre, Syllable lobes, Growth rings, Rim darkness, Light, Soft edge
+- [ ] **Chladni**: Plate, Material, Plate size → lowest note, Q, Driven at, Pattern, Resonances at once, Exposure, Volume, Hops per frame, Sand, Hop length, Drift, Creep, Falls off edges, Fine powder, Show edge
+- [ ] **Spectrogram**: Layout (linear / rows / polar), Mark style (grain / lines / halftone), Frequency scale (log / mel / linear), Rotate, Flip, Mirror, Remove pauses, Bands, Time columns, Fmin, Fmax, Dynamic range, Gamma, Threshold, HF boost, Time smoothing, Freq smoothing, Size, Side margin, Vertical position, Gap, Rows, Row spacing, Inner radius, Sweep, Start angle, Loudness scales height, Melody wave, Organic warp, Warp scale, Grain scatter
+- [ ] **Branching**: Growth, Chaos, Branching, Max branches, Start points, Scatter after pauses, Avoid crowding, Pitch steering, Width
+- [ ] **Shell**: Turns, Expansion, Clear centre, Travel along axis, View tilt, View rotate, Light, Crevice shadow, Growth lines
+
+### 3. Marks
+- [ ] Dots (grain)
+- [ ] IPA symbols: Symbol size, Symbol density, Symbol weight, Phonetic spread (59 consonants, similarity matrix)
+- [ ] Phonetic classifier (manner / place / voicing per frame, F1/F2, noise peak)
+- [ ] Transcript words in the mix (typed Transcript parameter, words spread over the voiced frames)
+- [ ] IPA line on the poster
+
+### 4. Colour
+- [ ] Mono · Sound colour (CIELAB, Colour strength, Colour per symbol) · Highlight (box + complementary letter)
+- [ ] 3 colours by pitch / loudness, Dither, themes Riso, Ember, Ocean, Forest, Signal, Pastel, Mono + custom colours, colour key
+
+### 5. Poster layout
+- [ ] Title, Info (multi-line), knocked-out text
+- [ ] Keyword (per voice, or suggested from the transcript): weight ← loudness, tracking ← speech rate, Keyword scale
+- [ ] Data line (name · Hz · syl/s · silence · s), Show voice data
+- [ ] Typeface: Inter, Space Grotesk, Instrument Serif, JetBrains Mono
+- [ ] A-series format for export (A3 default)
+
+### 6. Animation
+- [x] Play / Stop, Speed, Loop, Play automatically after recording
+- [x] Afterglow, Trail fade, Pulse, Camera push-in (Transform TOP `camera`), Live frequency strip
+- [ ] Chladni live sand during playback
+
+### 7. Output
+- [x] Preview at screen size (Output > Preview width, height = width · √2)
+- [~] PNG export, A3 300 dpi (3508 × 4961), any A-format + dpi, rendered in strips (type comes with the layout step)
+- [~] Video export with audio (Movie File Out TOP `video_out`, real time): built, needs a check in TD
+- [~] Voice data readout (Text DAT `voice_data`: duration, median f0, loudness, brightness, silence, rate, pauses; IPA line + manner mix come with the marks)
+
+### 8. Parameters on `voice_poster`
+- [x] Pages Voices, Organism, Grain, Marks, Colour, Layout, Animation, Output (+ phase-1 Input, Analysis, Debug); a rebuild keeps the settings
+- [x] Organism-specific settings show only for the selected organism (the others are removed and their values kept in storage)
+
+### Voices (web "Voices" + "This voice" panels)
+- [x] Voices folder (WAV / AIFF), current voice, Record (mic) → new WAV, Add audio file, Demo voice (bit-identical to the web demo), Delete (moves to voices/deleted)
+- [x] Name, Keyword, Transcript per voice (saved next to the WAV), Suggest keyword
+
+## Not ported
+- [-] Whisper transcription, transcription language, Whisper model, auto-transcribe, Chrome live transcript: need a
+  downloaded model or an online service (offline rule). The Transcript is typed.
+- [-] Captions while playing: out of scope by Caspar's instruction (they depend on the transcript timing).
+- [-] Looks / saved looks: no presets in TD (RESEARCH.md). The look values are listed in HANDOFF §3 as defaults.
+- [-] Browser voice library (IndexedDB) and remembered settings (localStorage): TD keeps parameters in the .toe and
+  voices as WAV files in the Voices folder.
+- [-] MP3 / M4A / WebM decoding: Python has no decoder. Use WAV / AIFF, or play the file through Source = Audio file
+  and Record it.
+- [-] Exact grain of the 3D stipple (Forms, Shell): the web draws it in a data-dependent random-number order that only
+  a per-grain Python loop could replay (seconds per poster in TD). The port draws the same statistics with numpy;
+  same bodies, light, shadows and grain density, different individual grains.

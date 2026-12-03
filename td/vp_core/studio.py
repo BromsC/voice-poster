@@ -1,0 +1,498 @@
+"""Poster runtime behind the TouchDesigner network (phase 2): voice library, dots cache, playback with grain
+accumulation, PNG export. No `td` imports, tested with pytest.
+
+The web tool keeps voices in the browser (IndexedDB). Here a voice is an audio file in the Voices folder plus a JSON
+sidecar (<file>.json: name, keyword, transcript). Features are computed with the web's analysis (webfeat), so the
+posters match the browser for the same audio.
+"""
+
+import json
+import math
+import os
+import shutil
+import time
+
+import numpy as np
+
+try:
+    from . import jsmath as J
+    from . import webfeat as WF
+    from . import poster as PO
+    from . import raster as R
+    from . import audio_io as AIO
+    from . import params as PR
+    from . import debugview as DV
+except ImportError:                     # TouchDesigner: sibling Text DATs
+    J = op('vp_jsmath').module          # noqa: F821
+    WF = op('vp_webfeat').module        # noqa: F821
+    PO = op('vp_poster').module         # noqa: F821
+    R = op('vp_raster').module          # noqa: F821
+    AIO = op('vp_audio_io').module      # noqa: F821
+    PR = op('vp_params').module         # noqa: F821
+    DV = op('vp_debugview').module      # noqa: F821
+
+AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
+PORTED = ('forms',)                     # organisms ported so far (the others show a notice)
+
+
+class Entry:
+    """One voice: an audio file + sidecar."""
+
+    def __init__(self, path):
+        self.path = path
+        self.stem = os.path.splitext(os.path.basename(path))[0]
+        self.name, self.keyword, self.transcript = self.stem, '', ''
+        self.F = None
+        self.error = ''
+        self.mtime = os.path.getmtime(path) if os.path.exists(path) else 0
+        self._x16 = None
+        self.sr = None
+        self.load_meta()
+
+    @property
+    def uid(self):
+        return self.stem
+
+    @property
+    def side(self):
+        return self.path + '.json'
+
+    def load_meta(self):
+        try:
+            with open(self.side, encoding='utf-8') as fh:
+                d = json.load(fh)
+            self.name = d.get('name') or self.stem
+            self.keyword = d.get('keyword', '')
+            self.transcript = d.get('transcript', '')
+        except (OSError, ValueError):
+            pass
+
+    def save_meta(self):
+        with open(self.side, 'w', encoding='utf-8') as fh:
+            json.dump({'name': self.name, 'keyword': self.keyword, 'transcript': self.transcript}, fh,
+                      ensure_ascii=False, indent=1)
+
+    def features(self):
+        if self.F is None and not self.error:
+            try:
+                x, sr = AIO.read_audio(self.path)
+                self.sr = sr
+                self._x16 = WF.to_mono16k(x, sr)
+                self.F = WF.analyse(self._x16)
+            except Exception as e:          # unreadable file: reported, never crashes the network
+                self.error = '%s: %s' % (type(e).__name__, e)
+        return self.F
+
+    def voice(self):
+        F = self.features()
+        return None if F is None else PO.Voice(F, name=self.name, uid=self.uid, keyword=self.keyword,
+                                               transcript=self.transcript)
+
+
+class Studio:
+    DEBOUNCE = 0.25            # seconds a simulation setting must stay still before the dots are recomputed
+
+    def __init__(self, key=''):
+        self.key = key
+        self.folder = ''
+        self.entries = []
+        self.current = 0
+        self.status = ''
+        self.messages = []
+        self._dots, self._dots_key = None, None
+        self._pending_key, self._pending_t = None, 0.0
+        self._static, self._static_key = None, None
+        # playback
+        self.playing = False
+        self.play_t0 = 0.0
+        self.rate = 1.0
+        self.layer = None
+        self.layer_key = ''
+        self.drawnT = 1.0
+        self.pulseV = 0.0
+        self.camera = 1.0
+        self.ended = False
+        # recording
+        self.recording = False
+        self._rec, self._rec_sr = [], None
+
+    # ------------------------------------------------------------------ messages
+    def say(self, msg):
+        self.status = msg
+        self.messages.append(msg)
+        del self.messages[:-20]
+        print('[voice_poster] ' + msg)
+
+    # ------------------------------------------------------------------ voice library
+    def set_folder(self, folder):
+        folder = os.path.abspath(folder or 'voices')
+        if folder != self.folder:
+            self.folder = folder
+            self.scan()
+        return self.folder
+
+    def scan(self):
+        os.makedirs(self.folder, exist_ok=True)
+        old = {e.path: e for e in self.entries}
+        cur = self.entry()
+        paths = [os.path.join(self.folder, f) for f in os.listdir(self.folder)
+                 if f.lower().endswith(AUDIO_EXT) and not f.startswith('.')]
+        ents = [old.get(p) or Entry(p) for p in paths]
+        ents.sort(key=lambda e: (e.mtime, e.stem))
+        self.entries = ents
+        if cur is not None and cur in ents:
+            self.current = ents.index(cur)
+        self.current = min(self.current, max(0, len(ents) - 1))
+        return ents
+
+    def entry(self):
+        return self.entries[self.current] if 0 <= self.current < len(self.entries) else None
+
+    def menu(self):
+        """(names, labels) for the Current voice menu."""
+        if not self.entries:
+            return ['none'], ['(no voices yet: Add demo voice, Record or Add audio file)']
+        return [e.stem for e in self.entries], [e.name for e in self.entries]
+
+    def select(self, stem):
+        for i, e in enumerate(self.entries):
+            if e.stem == stem:
+                self.current = i
+                return e
+        return self.entry()
+
+    def _unique(self, base, ext='.wav'):
+        base = ''.join(c if c.isalnum() or c in '-_' else '-' for c in base).strip('-') or 'voice'
+        p = os.path.join(self.folder, base + ext)
+        k = 2
+        while os.path.exists(p):
+            p = os.path.join(self.folder, '%s-%d%s' % (base, k, ext))
+            k += 1
+        return p
+
+    def _added(self, path, name):
+        self.scan()
+        e = self.select(os.path.splitext(os.path.basename(path))[0])
+        if e is not None:
+            e.name = name
+            e.save_meta()
+            if e.features() is None:
+                self.say('could not read %s: %s' % (os.path.basename(path), e.error))
+            else:
+                F = e.F
+                self.say('added %s (%.1f s, median %.0f Hz)' % (name, F.durSec, F.stats['medHz']))
+        return e
+
+    def add_file(self, src):
+        if not src or not os.path.isfile(src):
+            self.say('Add audio file: choose a WAV / AIFF file first')
+            return None
+        stem, ext = os.path.splitext(os.path.basename(src))
+        if ext.lower() not in AUDIO_EXT:
+            self.say('%s: only WAV / AIFF can be read (record MP3 etc. through Source = Audio file + Record)' % stem)
+            return None
+        dst = self._unique(stem, ext.lower())
+        shutil.copyfile(src, dst)
+        return self._added(dst, stem)
+
+    def add_demo(self):
+        dst = self._unique('demo')
+        AIO.write_wav(dst, WF.demo_buffer(), WF.SR, float32=True)
+        return self._added(dst, 'Demo')
+
+    def delete_current(self):
+        e = self.entry()
+        if e is None:
+            return None
+        trash = os.path.join(self.folder, 'deleted')
+        os.makedirs(trash, exist_ok=True)
+        for p in (e.path, e.side):
+            if os.path.exists(p):
+                shutil.move(p, os.path.join(trash, os.path.basename(p)))
+        self.say('moved %s to %s' % (e.name, trash))
+        self.entries.remove(e)
+        self.current = max(0, min(self.current, len(self.entries) - 1))
+        self.stop()
+        return e
+
+    def set_meta(self, name=None, keyword=None, transcript=None):
+        e = self.entry()
+        if e is None:
+            return
+        changed = False
+        for k, v in (('name', name), ('keyword', keyword), ('transcript', transcript)):
+            if v is not None and getattr(e, k) != v:
+                setattr(e, k, v)
+                changed = True
+        if changed:
+            e.save_meta()
+
+    # recording (microphone samples fed every frame while Record is on)
+    def record_start(self):
+        self.recording = True
+        self._rec, self._rec_sr = [], None
+        self.say('recording... turn Record off to stop')
+
+    def record_feed(self, x, rate):
+        if not self.recording:
+            return
+        x = np.asarray(x, np.float64)
+        if x.ndim == 2:
+            x = x.mean(axis=0) if x.shape[0] else np.zeros(0)
+        rate = float(rate)
+        if self._rec_sr is None:
+            self._rec_sr = rate
+        if x.size and abs(rate - self._rec_sr) < 1:
+            self._rec.append(x.astype(np.float32))
+
+    def record_stop(self):
+        self.recording = False
+        if not self._rec or not self._rec_sr:
+            self.say('recording: no microphone audio arrived (check Input > Source / the in_mic device)')
+            return None
+        x = np.concatenate(self._rec)
+        self._rec = []
+        if x.size < self._rec_sr * 0.5:
+            self.say('recording too short (%.1f s)' % (x.size / self._rec_sr))
+            return None
+        dst = self._unique(time.strftime('rec-%Y%m%d-%H%M%S'))
+        AIO.write_wav(dst, x, self._rec_sr)
+        return self._added(dst, 'Recording ' + time.strftime('%H:%M'))
+
+    # ------------------------------------------------------------------ dots
+    def voices(self, P):
+        ents = self.entries if P.get('layerAll') else ([self.entry()] if self.entry() else [])
+        out = []
+        for e in ents:
+            v = e.voice()
+            if v is not None:
+                out.append(v)
+        return out
+
+    def dots(self, P, variation, now=None, wait=True):
+        """The current dots. A changed simulation setting is applied once it has been still for DEBOUNCE s (dragging
+        a slider doesn't recompute every frame); a different voice is applied at once. Returns (dots, voices)."""
+        vs = self.voices(P)
+        key = PO.sim_key(P, vs, variation)
+        if key != self._dots_key:
+            clock = time.perf_counter()
+            if key != self._pending_key:
+                self._pending_key, self._pending_t = key, clock
+            same_voices = self._dots is not None and self._dots.vkey == [v.uid for v in vs]
+            if not same_voices or not wait or clock - self._pending_t >= self.DEBOUNCE:
+                t0 = time.perf_counter()
+                d = PO.get_dots(P, vs, variation)
+                d.ms = (time.perf_counter() - t0) * 1000
+                d.vkey = [v.uid for v in vs]
+                for k, a in enumerate(d.levels):            # sorted by time for playback (stable)
+                    d.levels[k] = a[np.argsort(a[:, 3], kind='stable')] if len(a) else a
+                self._dots, self._dots_key = d, key
+        return self._dots, vs
+
+    def busy(self):
+        return self._pending_key is not None and self._pending_key != self._dots_key
+
+    # ------------------------------------------------------------------ playback
+    def play(self, P, now=None):
+        e = self.entry()
+        if e is None or e.features() is None:
+            self.say('Play: no voice')
+            return False
+        self.playing = True
+        self.ended = False
+        self.rate = float(P.get('speed', 1.0))
+        self.play_t0 = time.perf_counter() if now is None else now
+        self.drawnT = 2.0                      # forces a layer restart
+        return True
+
+    def stop(self):
+        self.playing = False
+        self.layer_key = ''
+
+    def progress(self, now=None):
+        e = self.entry()
+        if not self.playing or e is None or e.F is None:
+            return 1.0
+        now = time.perf_counter() if now is None else now
+        return J.clamp((now - self.play_t0) * self.rate / e.F.durSec, 0.0, 1.0)
+
+    # ------------------------------------------------------------------ drawing
+    def frame(self, P, variation, W, H, now=None):
+        """The grain image for this frame (Canvas, opaque) + self.camera (pulse / push-in scale for the
+        Transform TOP). Not playing: the full poster (cached)."""
+        now = time.perf_counter() if now is None else now
+        mode = P['mode']
+        d, vs = self.dots(P, variation, now)
+        col = PO.tone(P, vs[0] if vs else None)
+        if mode not in PORTED:
+            self.camera = 1.0
+            return self._notice(W, H, col, ['%s IS NOT PORTED YET' % PR_LABEL.get(mode, mode).upper(),
+                                            'PHASE 2 IN PROGRESS: TRY ORGANISM = FORMS'])
+        if not self.playing:
+            self.camera = 1.0
+            skey = (self._dots_key, W, H, col['fg'], col['bg'])
+            if skey != self._static_key:
+                cv = R.Canvas(W, H, col['bg'])
+                PO.draw_dots_mono(cv, d.levels, W, col['fg'])
+                if not vs:
+                    _msg(cv, ['NO VOICE YET', 'VOICES PAGE: ADD DEMO VOICE, RECORD OR ADD AUDIO FILE'], col)
+                self._static, self._static_key = cv, skey
+            return self._static
+        return self._play_frame(P, d, vs, col, W, H, now)
+
+    def _play_frame(self, P, d, vs, col, W, H, now):
+        v = self.entry()
+        F = v.F
+        prog = self.progress(now)
+        if prog >= 1 and not self.ended:
+            self.ended = True
+        win = 0.8 * P['glow'] / F.durSec if P['glow'] > 0 else 0.0
+        layerT = prog - win
+        key = '%s|%s|%d|%d' % (self._dots_key, col['fg'], W, H)
+        if self.layer is None or self.layer.W != W or self.layer.H != H:
+            self.layer = R.Canvas(W, H, transparent=True)
+            self.layer_key = ''
+        if self.layer_key != key or layerT < self.drawnT:
+            self.layer.clear()
+            self.drawnT = -1.0
+            self.layer_key = key
+        if P['trail'] > 0:
+            self.layer.fade(1 - P['trail'] * 0.06)
+        if layerT > self.drawnT:
+            _draw_range(self.layer, d.levels, W, col['fg'], self.drawnT, layerT)
+            self.drawnT = layerT
+        fi = min(F.N - 1, int(math.floor(prog * F.N)))
+        self.pulseV = self.pulseV * 0.7 + float(F.loud[fi]) * 0.3
+        self.camera = 1 + P['pulse'] * self.pulseV * 0.05 + P['zoom'] * 0.35 * (1 - prog) ** 2
+        cv = self.layer.over(col['bg'])
+        if win > 0:
+            _draw_range(cv, d.levels, W, col['fg'], layerT, prog, {'amount': P['glow'], 'head': prog, 'win': win})
+        return cv
+
+    def overlay(self, P, W, H, now=None):
+        """Things drawn on top, not scaled by the camera: live frequency strip (type comes with the layout step).
+        Transparent Canvas."""
+        cv = R.Canvas(W, H, transparent=True)
+        e = self.entry()
+        if self.playing and P.get('liveSpec') and e is not None and e.F is not None:
+            col = PO.tone(P, e.voice())
+            F = e.F
+            fi = min(F.N - 1, int(math.floor(self.progress(now) * F.N)))
+            live_spec(cv, W, H, col['fg'], F, fi, P['contrast'])
+        return cv
+
+    def _notice(self, W, H, col, lines):
+        cv = R.Canvas(W, H, col['bg'])
+        _msg(cv, lines, col)
+        return cv
+
+    # ------------------------------------------------------------------ export
+    def export_png(self, P, variation, path, W, H, dpi=300):
+        """Full poster at W x H (e.g. A3 300 dpi = 3508 x 4961), drawn in horizontal strips so big formats fit in
+        memory."""
+        d, vs = self.dots(P, variation, wait=False)
+        col = PO.tone(P, vs[0] if vs else None)
+        rows = []
+        strip = max(64, int(4_000_000 // max(1, W)))
+        for y0 in range(0, H, strip):
+            h = min(strip, H - y0)
+            cv = R.Canvas(W, h, col['bg'])
+            PO.draw_dots_mono(cv, _shift(d.levels, y0 / W), W, col['fg'])
+            rows.append(cv.rgba_u8())
+        img = np.concatenate(rows, axis=0)
+        R.write_png(path, img, dpi=dpi)
+        return path
+
+    def file_base(self, P, variation):
+        e = self.entry()
+        name = (e.name if e else 'voice') or 'voice'
+        safe = ''.join(c if c.isalnum() else '-' for c in name).strip('-') or 'voice'
+        return 'poster_%s_%s_v%d' % (safe, P['mode'], variation)
+
+    def stats_text(self):
+        e = self.entry()
+        if e is None or e.features() is None:
+            return 'no voice' + ('' if e is None else ' (%s)' % e.error)
+        F = e.F
+        s = F.stats
+        lines = ['voice      %s  (%s)' % (e.name, os.path.basename(e.path)),
+                 'duration   %.2f s (trimmed, starts at %.2f s)' % (F.durSec, F.startSec),
+                 'median f0  %.1f Hz' % s['medHz'],
+                 'loudness   %.2f   brightness %.2f' % (s['meanLoud'], s['meanBright']),
+                 'silence    %.0f %%   rate %.2f syl/s   pauses %d' % (s['silence'] * 100, s['rate'], len(F.pauses))]
+        return '\n'.join(lines)
+
+
+PR_LABEL = {o: lbl.split(' - ')[0] for o, lbl in PR.ORGANISMS}
+
+
+def _shift(levels, dy):
+    """Dots moved up by dy (poster widths): for strip rendering."""
+    out = []
+    for a in levels:
+        b = a.copy()
+        if len(b):
+            b[:, 1] -= dy
+        out.append(b)
+    return out
+
+
+def _draw_range(cv, levels, W, colour, t0, t1, pop=None):
+    """drawDots(ctx, dots, W, colour, t0, t1, pop) on dots sorted by time."""
+    minPx = 1.5 if W > 2000 else 0.6
+    for L, a in enumerate(levels):
+        if not len(a):
+            continue
+        t = a[:, 3]
+        i0 = np.searchsorted(t, t0, side='right')
+        i1 = np.searchsorted(t, t1, side='right')
+        if i1 <= i0:
+            continue
+        d = a[i0:i1]
+        s = np.maximum(minPx, d[:, 2] * W)
+        if pop is not None:
+            s = s * (1 + pop['amount'] * 2.5 * (1 - (pop['head'] - d[:, 3]) / pop['win']))
+        cv.squares(d[:, 0] * W - s / 2, d[:, 1] * W - s / 2, s, colour, J.ALPHA[L])
+
+
+def live_spec(cv, W, H, colour, F, fi, contrast):
+    """drawLiveSpec(): the current spectrum as 48 columns of grain along the bottom."""
+    mx, y0 = W * 0.06, H * 0.935
+    cw = (W - 2 * mx) / 48
+    d = max(1, W * 0.003)
+    rows = 10
+    xs, ys, al = [], [], []
+    for b in range(48):
+        e = float(F.spec[fi, b]) ** contrast
+        n = J.js_round(e * rows)
+        for k in range(n):
+            xs.append(mx + b * cw + (cw - d) / 2)
+            ys.append(y0 - k * d * 1.6)
+            al.append(0.35 + 0.65 * e)
+    if xs:
+        for a in sorted(set(al)):
+            idx = [i for i, v in enumerate(al) if v == a]
+            cv.squares(np.array(xs)[idx], np.array(ys)[idx], d, colour, a)
+
+
+def _msg(cv, lines, col):
+    """Status text in the bitmap font, centred."""
+    img = np.zeros((cv.H, cv.W, 3), np.uint8)
+    scale = max(1, cv.W // 400)
+    lh = 11 * scale
+    y = cv.H // 2 - len(lines) * lh // 2
+    for ln in lines:
+        DV.text(img, cv.W // 2, y, ln, color=(255, 255, 255), scale=scale, align='center')
+        y += lh
+    m = img[..., 0].astype(np.float32) / 255.0
+    cv.blit_mask(m, 0, 0, col['fg'])
+
+
+_INSTANCES = {}
+
+
+def get(key=''):
+    s = _INSTANCES.get(key)
+    if s is None:
+        s = _INSTANCES[key] = Studio(key)
+    return s
