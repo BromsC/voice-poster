@@ -36,6 +36,7 @@ MODULES = [
     ('vp_fungus', 'vp_core/fungus.py'),
     ('vp_chladni', 'vp_core/chladni.py'),
     ('vp_spectro', 'vp_core/spectro.py'),
+    ('vp_branching', 'vp_core/branching.py'),
     ('vp_glue', 'tdscripts/glue.py'),
 ]
 CALLBACKS = [

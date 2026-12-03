@@ -67,6 +67,12 @@ POSTER_CASES = {
     'spectro_rotate_flip': ('speech', {'mode': 'spectro', 'sgRotate': True, 'sgFlip': True, 'sgFmin': 200,
                                        'sgFmax': 5000, 'sgRange': 45, 'sgTilt': 0, 'sgSize': 0.9, 'sgOffsetY': 0.3,
                                        'rough': 2, 'sgJitter': 1.5, 'sgGap': 0.4}, 1, 'exact'),
+    'branching_demo': ('demo', {'mode': 'growth'}, 0, 'exact'),
+    'branching_speech_v5': ('speech', {'mode': 'growth', 'branch': 0.9, 'maxBranches': 20, 'seeds': 3, 'scatter': 1,
+                                       'avoid': 2, 'chaos': 2.2, 'pitchAmp': 2, 'weight': 2.2, 'rough': 1.6}, 5,
+                            'exact'),
+    'branching_hum_dark': ('hum', {'mode': 'growth', 'growth': 1.8, 'seeds': 1, 'branch': 0.2, 'tone': 'dark'}, 2,
+                           'exact'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
@@ -186,11 +192,12 @@ def test_poster_matches_web(webref, report, cid):
     nw = [len(a) for a in web]
     npy = [len(a) for a in d.levels]
     if how == 'exact':
-        # same dots in the same order; x / y may differ in the last bit (V8's Math.cos/sin vs numpy's)
+        # same dots in the same order; x / y may differ in the last bits (V8's Math.cos/sin vs numpy's; walkers add
+        # them up over hundreds of steps): 1e-9 of the poster width = 1/300000 of a pixel at A3 300 dpi
         same = all(a.shape == b.shape and np.array_equal(a[:, 2:], b[:, 2:]) for a, b in zip(web, d.levels))
         pos = max([float(np.abs(a[:, :2] - b[:, :2]).max()) for a, b in zip(web, d.levels) if len(a) and
                    a.shape == b.shape] or [0.0]) if same else 1.0
-        dots_ok = same and pos < 1e-12
+        dots_ok = same and pos < 1e-9
         dots_msg = ('%d dots identical (size, grey, order; position |diff| <= %.1g)' % (sum(nw), pos) if dots_ok
                     else 'DIFFER (levels web %s, port %s)' % (nw, npy))
     elif how == 'near':

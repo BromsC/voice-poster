@@ -100,6 +100,8 @@ def _load_pkg(name):
         from . import chladni as m
     elif name == 'spectro':
         from . import spectro as m
+    elif name == 'branching':
+        from . import branching as m
     else:
         raise KeyError(name)
     return m
