@@ -103,7 +103,7 @@ td/
   HANDOFF.md               written by the web-tool Claude Code session: what every organism/setting does, what Caspar liked
   vp_core/                 pure Python + numpy. No `td` imports. Runs in TD and in plain Python (tests).
     analysis.py            Analyzer (streaming + batch), OneEuro, YIN, K-weighting, flux onsets, VAD
-    organisms/colonies.py  port of simBloom + v3 live colonies (one class per organism)
+    organisms/forms.py     port of simForms + render3D (one class per organism; colonies.py, bodies.py, … later)
     organisms/...          growth, spectro, bodies, fungus, shell, forms, chladni (later phases)
     render_math.py         shared helpers (mulberry32, vnoise, hashStr ported bit-for-bit from the JS)
   tests/                   pytest: synthetic signals → assert accuracy (section 7)
@@ -150,8 +150,10 @@ TD Python facts the script relies on (verify names with `op.pars()` in the Textp
 
 1. **Analysis + debug view** (no visuals yet). Done when the tests pass and Caspar confirms in TD that the meters behave: quiet room means VAD off,
    speaking means VAD on, pitch follows a sung scale, every syllable flashes once.
-2. **Renderer + Colonies (live and file).** Grain accumulation, poster composite, PNG export.
-3. Port the other organisms one by one: Spectrogram, Branching, Bodies, Fungus, Shell, Forms, Chladni.
+2. **Renderer + Forms (live and file).** Grain accumulation, poster composite, PNG export. Forms comes first because
+   HANDOFF §5 shows it's closest to the target look (soft folded 3D bodies, no frequency bands), and it needs the 3D
+   renderer that Bodies and Shell reuse.
+3. Port the other organisms one by one, in order of how close they are to the target look: Bodies, Colonies, Fungus, Chladni, Spectrogram, Branching, Shell.
 4. Optional: IPA marks / formants (fully local DSP). Captions/transcription only with a model that's bundled locally and runs offline,
    if ever. Never a download at runtime.
 
