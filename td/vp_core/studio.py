@@ -34,7 +34,7 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     CO = op('vp_colonies').module       # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
-PORTED = ('forms', 'bodies', 'bloom', 'fungus')                     # organisms ported so far (the others show a notice)
+PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni')                     # organisms ported so far (the others show a notice)
 
 
 class Entry:
@@ -293,6 +293,9 @@ class Studio:
                 d.vkey = [v.uid for v in vs]
                 for k, a in enumerate(d.levels):            # sorted by time for playback (stable)
                     d.levels[k] = a[np.argsort(a[:, 3], kind='stable')] if len(a) else a
+                if d.play is not None:                      # Chladni: the sand moving, for playback
+                    for k, a in enumerate(d.play):
+                        d.play[k] = a[np.argsort(a[:, 3], kind='stable')] if len(a) else a
                 self._dots, self._dots_key = d, key
         return self._dots, vs
 
@@ -357,7 +360,9 @@ class Studio:
             self.ended = True
         win = 0.8 * P['glow'] / F.durSec if P['glow'] > 0 else 0.0
         layerT = prog - win
-        key = '%s|%s|%d|%d' % (self._dots_key, col['fg'], W, H)
+        sand = d.play is not None                   # Chladni: the sand itself is shown moving (snapshots that fade)
+        levels = d.play if sand else d.levels
+        key = '%s|%s|%d|%d|%s' % (self._dots_key, col['fg'], W, H, sand)
         if self.layer is None or self.layer.W != W or self.layer.H != H:
             self.layer = R.Canvas(W, H, transparent=True)
             self.layer_key = ''
@@ -365,17 +370,17 @@ class Studio:
             self.layer.clear()
             self.drawnT = -1.0
             self.layer_key = key
-        if P['trail'] > 0:
-            self.layer.fade(1 - P['trail'] * 0.06)
+        if P['trail'] > 0 or sand:
+            self.layer.fade(1 - (max(P['trail'], 0.9) if sand else P['trail']) * 0.06)
         if layerT > self.drawnT:
-            _draw_range(self.layer, d.levels, W, col['fg'], self.drawnT, layerT)
+            _draw_range(self.layer, levels, W, col['fg'], self.drawnT, layerT)
             self.drawnT = layerT
         fi = min(F.N - 1, int(math.floor(prog * F.N)))
         self.pulseV = self.pulseV * 0.7 + float(F.loud[fi]) * 0.3
         self.camera = 1 + P['pulse'] * self.pulseV * 0.05 + P['zoom'] * 0.35 * (1 - prog) ** 2
         cv = self.layer.over(col['bg'])
         if win > 0:
-            _draw_range(cv, d.levels, W, col['fg'], layerT, prog, {'amount': P['glow'], 'head': prog, 'win': win})
+            _draw_range(cv, levels, W, col['fg'], layerT, prog, {'amount': P['glow'], 'head': prog, 'win': win})
         return cv
 
     def overlay(self, P, W, H, now=None):

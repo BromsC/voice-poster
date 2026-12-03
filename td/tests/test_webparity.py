@@ -6,8 +6,7 @@ td/tests/webref/ (gitignored) and rebuilt when docs/index.html or the case list 
 these tests are skipped.
 
 Per organism the dots are compared either exactly (same random numbers, same order: identical arrays up to the last bit
-of a sine / cosine) or, where the
-port draws the grain with numpy in one go (3D stipple), statistically: grain count per grey level, where the grain
+of a sine / cosine) or, where the port draws with numpy in one go (3D stipple, Chladni sand), statistically: grain count per grey level, where the grain
 lies (density map), and the poster image itself (downsampled difference and correlation).
 """
 
@@ -50,6 +49,13 @@ POSTER_CASES = {
                                     'chaos': 2, 'fsLight': 0.2, 'fsSoft': 2, 'tone': 'dark'}, 6, 'exact'),
     'fungus_hum_v1': ('hum', {'mode': 'fungus', 'fsPetals': 9, 'fsDepth': 0.9, 'fsCenter': 0.4, 'fsRim': 2,
                               'growth': 1.4, 'pitchAmp': 2}, 1, 'exact'),
+    'chladni_demo': ('demo', {'mode': 'chladni'}, 0, 'stat'),
+    'chladni_speech_whole': ('speech', {'mode': 'chladni', 'chMemory': 'whole', 'chPlate': 'poster',
+                                        'chMaterial': 'glass', 'chDrive': 'edge', 'chRes': 3}, 2, 'stat'),
+    'chladni_hum_long': ('hum', {'mode': 'chladni', 'chExposure': 'long', 'chF1': 120, 'chQ': 30, 'chPowder': True,
+                                 'chFall': False, 'chSand': 80}, 1, 'stat'),
+    'chladni_steady_corner': ('steady:180', {'mode': 'chladni', 'chDrive': 'corner', 'chHops': 6, 'chGain': 12,
+                                             'chEdge': False}, 0, 'stat'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
@@ -140,6 +146,7 @@ def _density(levels, nx=40):
     ny = int(round(nx * np.sqrt(2)))
     out = np.zeros((ny, nx))
     for L, a in enumerate(levels):
+        a = a[np.isfinite(a[:, :2]).all(axis=1)] if len(a) else a       # Chladni: grains lost past an edge
         if not len(a):
             continue
         ix = np.clip((a[:, 0] * nx).astype(int), 0, nx - 1)
