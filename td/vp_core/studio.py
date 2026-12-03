@@ -34,7 +34,7 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     CO = op('vp_colonies').module       # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
-PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni')                     # organisms ported so far (the others show a notice)
+PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni', 'spectro')                     # organisms ported so far (the others show a notice)
 
 
 class Entry:

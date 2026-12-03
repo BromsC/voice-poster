@@ -56,6 +56,17 @@ POSTER_CASES = {
                                  'chFall': False, 'chSand': 80}, 1, 'stat'),
     'chladni_steady_corner': ('steady:180', {'mode': 'chladni', 'chDrive': 'corner', 'chHops': 6, 'chGain': 12,
                                              'chEdge': False}, 0, 'stat'),
+    'spectro_demo': ('demo', {'mode': 'spectro'}, 0, 'exact'),
+    'spectro_rows_lines_mel': ('speech', {'mode': 'spectro', 'sgLayout': 'rows', 'sgRows': 3, 'sgStyle': 'lines',
+                                          'sgScale': 'mel', 'sgMirror': True, 'sgSkipSilence': True, 'sgTSmooth': 2,
+                                          'sgFSmooth': 1, 'sgLoud': 0.5, 'sgWarpPitch': 0.8, 'sgWarpNoise': 0.6},
+                               3, 'near'),
+    'spectro_polar_halftone': ('hum', {'mode': 'spectro', 'sgLayout': 'polar', 'sgStyle': 'halftone',
+                                       'sgScale': 'linear', 'sgInner': 0.35, 'sgSweep': 300, 'sgStart': 30,
+                                       'sgBands': 64, 'sgCols': 200, 'sgGamma': 1.2, 'sgThresh': 0.2}, 0, 'exact'),
+    'spectro_rotate_flip': ('speech', {'mode': 'spectro', 'sgRotate': True, 'sgFlip': True, 'sgFmin': 200,
+                                       'sgFmax': 5000, 'sgRange': 45, 'sgTilt': 0, 'sgSize': 0.9, 'sgOffsetY': 0.3,
+                                       'rough': 2, 'sgJitter': 1.5, 'sgGap': 0.4}, 1, 'exact'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
@@ -182,6 +193,17 @@ def test_poster_matches_web(webref, report, cid):
         dots_ok = same and pos < 1e-12
         dots_msg = ('%d dots identical (size, grey, order; position |diff| <= %.1g)' % (sum(nw), pos) if dots_ok
                     else 'DIFFER (levels web %s, port %s)' % (nw, npy))
+    elif how == 'near':
+        # the browser's pow / log10 round one band edge the other way: the same grains, a few cells on a neighbouring
+        # grey level or with one grain more / less. Dots matched as a set (>= 99.9 % identical), grey levels as
+        # counts, image as for 'exact'
+        allw = np.concatenate([a for a in web if len(a)])
+        allp = np.concatenate([a for a in d.levels if len(a)])
+        rw = {tuple(r) for r in np.round(allw, 9).tolist()}
+        match = sum(1 for r in np.round(allp, 9).tolist() if tuple(r) in rw) / max(1, len(allw))
+        rel = max(abs(a - b) / max(1, a) for a, b in zip(nw, npy))
+        dots_ok = abs(len(allw) - len(allp)) <= 0.001 * len(allw) and match >= 0.999 and rel < 0.005
+        dots_msg = '%d dots, %.3f %% identical; grey levels within %.2f %%' % (sum(nw), 100 * match, 100 * rel)
     else:
         tot_w, tot_p = sum(nw), sum(npy)
         rel = [abs(a - b) / max(1, a) for a, b in zip(nw, npy) if a > 500]
@@ -194,7 +216,7 @@ def test_poster_matches_web(webref, report, cid):
     b = _ds(webref.png(cid))
     mad = float(np.abs(a - b).mean())
     icorr = float(np.corrcoef(a.ravel(), b.ravel())[0, 1])
-    if how == 'exact':
+    if how in ('exact', 'near'):
         img_ok = mad < 1.5 and icorr > 0.999      # the browser composites in 8 bit: slightly darker where dense
         img_msg = 'image 600 px, 10x10 blocks: mean |diff| %.2f / 255, corr %.4f' % (mad, icorr)
     else:

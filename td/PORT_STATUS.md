@@ -41,7 +41,7 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [x] **Live colonies (v3)**: Go live / Pause (`Live` toggle, switches the mic on), Clear, Exit live view, Fade, Mic sensitivity, New speaker after silence, Main colony size, Main colony growth time, Satellite size, Satellite spread; live frequency strip, pulse; Export PNG = snapshot (every stored dot, faded by age); Export video records the live view + the mic (press again to stop). The analyser node is emulated (Blackman window, 4096 FFT, smoothing 0.2). Fade is applied to the layer every frame (the web re-draws it every 1.2 s): same look, smoother
 - [x] **Fungus / flower**: Petals, Petal depth, Spiral twist, Clear centre, Syllable lobes, Growth rings, Rim darkness, Light, Soft edge. Dots identical to the web
 - [x] **Chladni**: Plate, Material, Plate size → lowest note, Q, Driven at, Pattern, Resonances at once, Exposure, Volume, Hops per frame, Sand, Hop length, Drift, Creep, Falls off edges, Fine powder, Show edge. Plate modes, resonances, excitation and motion field follow the web; the sand is simulated with numpy (statistically equal: grain counts within 0.5 %, density corr ≥ 0.999, image difference = the sand's own noise)
-- [ ] **Spectrogram**: Layout (linear / rows / polar), Mark style (grain / lines / halftone), Frequency scale (log / mel / linear), Rotate, Flip, Mirror, Remove pauses, Bands, Time columns, Fmin, Fmax, Dynamic range, Gamma, Threshold, HF boost, Time smoothing, Freq smoothing, Size, Side margin, Vertical position, Gap, Rows, Row spacing, Inner radius, Sweep, Start angle, Loudness scales height, Melody wave, Organic warp, Warp scale, Grain scatter
+- [x] **Spectrogram**: Layout (linear / rows / polar), Mark style (grain / lines / halftone), Frequency scale (log / mel / linear), Rotate, Flip, Mirror, Remove pauses, Bands, Time columns, Fmin, Fmax, Dynamic range, Gamma, Threshold, HF boost, Time smoothing, Freq smoothing, Size, Side margin, Vertical position, Gap, Rows, Row spacing, Inner radius, Sweep, Start angle, Loudness scales height, Melody wave, Organic warp, Warp scale, Grain scatter. Dots identical to the web (mel scale: see below)
 - [ ] **Branching**: Growth, Chaos, Branching, Max branches, Start points, Scatter after pauses, Avoid crowding, Pitch steering, Width
 - [ ] **Shell**: Turns, Expansion, Clear centre, Travel along axis, View tilt, View rotate, Light, Crevice shadow, Growth lines
 
@@ -94,6 +94,10 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [-] Exact grain of the 3D stipple (Forms, Shell): the web draws it in a data-dependent random-number order that only
   a per-grain Python loop could replay (seconds per poster in TD). The port draws the same statistics with numpy;
   same bodies, light, shadows and grain density, different individual grains.
+- [~] Spectrogram, mel scale: the top band edge (7000 Hz) sits exactly on an FFT bin edge; Chromium's pow / log10
+  round `imel(mel(7000))` to 7000.000000000001, Python (and Node) to 6999.999999999997, so the browser's top band
+  reads one bin more. Same grains; a few cells land on a neighbouring grey level or get one grain more / less
+  (99.995 % of dots identical in the test case).
 - [-] Exact sand grains of Chladni: each grain's hops draw a data-dependent number of random numbers, one grain after
   the other (~24 M steps per poster in a Python loop). The port moves all grains at once with numpy: same plate, same
   figures, same counts, different individual grains.

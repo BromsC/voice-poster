@@ -98,6 +98,8 @@ def _load_pkg(name):
         from . import fungus as m
     elif name == 'chladni':
         from . import chladni as m
+    elif name == 'spectro':
+        from . import spectro as m
     else:
         raise KeyError(name)
     return m
