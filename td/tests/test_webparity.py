@@ -73,6 +73,11 @@ POSTER_CASES = {
                             'exact'),
     'branching_hum_dark': ('hum', {'mode': 'growth', 'growth': 1.8, 'seeds': 1, 'branch': 0.2, 'tone': 'dark'}, 2,
                            'exact'),
+    'shell_demo': ('demo', {'mode': 'shell'}, 0, 'stat'),
+    'shell_speech_v3': ('speech', {'mode': 'shell', 'shTurns': 3, 'shExpand': 2, 'shOpen': 0.1, 'shTravel': -1.5,
+                                   'shTilt': 60, 'shRot': 120, 'shRibs': 1.4, 'chaos': 2, 'weight': 2}, 3, 'stat'),
+    'shell_hum_flat': ('hum', {'mode': 'shell', 'shTravel': 0, 'shTilt': 5, 'shOpen': 0.6, 'shLight': 0.4, 'shAO': 2.5,
+                               'growth': 1.6, 'pitchAmp': 2, 'tone': 'dark'}, 1, 'stat'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}

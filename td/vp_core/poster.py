@@ -102,6 +102,8 @@ def _load_pkg(name):
         from . import spectro as m
     elif name == 'branching':
         from . import branching as m
+    elif name == 'shell':
+        from . import shell as m
     else:
         raise KeyError(name)
     return m

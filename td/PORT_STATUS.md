@@ -43,7 +43,7 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [x] **Chladni**: Plate, Material, Plate size → lowest note, Q, Driven at, Pattern, Resonances at once, Exposure, Volume, Hops per frame, Sand, Hop length, Drift, Creep, Falls off edges, Fine powder, Show edge. Plate modes, resonances, excitation and motion field follow the web; the sand is simulated with numpy (statistically equal: grain counts within 0.5 %, density corr ≥ 0.999, image difference = the sand's own noise)
 - [x] **Spectrogram**: Layout (linear / rows / polar), Mark style (grain / lines / halftone), Frequency scale (log / mel / linear), Rotate, Flip, Mirror, Remove pauses, Bands, Time columns, Fmin, Fmax, Dynamic range, Gamma, Threshold, HF boost, Time smoothing, Freq smoothing, Size, Side margin, Vertical position, Gap, Rows, Row spacing, Inner radius, Sweep, Start angle, Loudness scales height, Melody wave, Organic warp, Warp scale, Grain scatter. Dots identical to the web (mel scale: see below)
 - [x] **Branching**: Growth, Chaos, Branching, Max branches, Start points, Scatter after pauses, Avoid crowding, Pitch steering, Width. Dots identical to the web
-- [ ] **Shell**: Turns, Expansion, Clear centre, Travel along axis, View tilt, View rotate, Light, Crevice shadow, Growth lines
+- [x] **Shell**: Turns, Expansion, Clear centre, Travel along axis, View tilt, View rotate, Light, Crevice shadow, Growth lines (+ Growth, Chaos, Pitch, Width). Tube mesh identical to the web; stipple via the shared 3D renderer (grain counts within 0.05 %, image difference = the grain's own noise)
 
 ### 3. Marks
 - [ ] Dots (grain)
