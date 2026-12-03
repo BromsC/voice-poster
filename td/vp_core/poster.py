@@ -94,6 +94,8 @@ def _load_pkg(name):
         from . import bodies as m
     elif name == 'colonies':
         from . import colonies as m
+    elif name == 'fungus':
+        from . import fungus as m
     else:
         raise KeyError(name)
     return m

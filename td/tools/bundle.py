@@ -33,6 +33,7 @@ MODULES = [
     ('vp_forms', 'vp_core/forms.py'),
     ('vp_bodies', 'vp_core/bodies.py'),
     ('vp_colonies', 'vp_core/colonies.py'),
+    ('vp_fungus', 'vp_core/fungus.py'),
     ('vp_glue', 'tdscripts/glue.py'),
 ]
 CALLBACKS = [

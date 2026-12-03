@@ -45,6 +45,11 @@ POSTER_CASES = {
     'colonies_demo': ('demo', {'mode': 'bloom'}, 0, 'exact'),
     'colonies_speech_v4': ('speech', {'mode': 'bloom', 'growth': 2.2, 'chaos': 2.4, 'pitchAmp': 1.5, 'rough': 1.5,
                                       'weight': 2, 'contrast': 1.6}, 4, 'exact'),
+    'fungus_demo': ('demo', {'mode': 'fungus'}, 0, 'exact'),
+    'fungus_speech_v6': ('speech', {'mode': 'fungus', 'fsPetals': 0, 'fsTwist': -1.5, 'fsRings': 2, 'fsLobes': 2,
+                                    'chaos': 2, 'fsLight': 0.2, 'fsSoft': 2, 'tone': 'dark'}, 6, 'exact'),
+    'fungus_hum_v1': ('hum', {'mode': 'fungus', 'fsPetals': 9, 'fsDepth': 0.9, 'fsCenter': 0.4, 'fsRim': 2,
+                              'growth': 1.4, 'pitchAmp': 2}, 1, 'exact'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
