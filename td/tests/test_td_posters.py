@@ -160,3 +160,27 @@ def test_rebuild_keeps_settings(td, report, tmp_path):
            'Fmthick %.2f, Variation %s, Tone %s, Source %s' % (c2.par.Fmthick.eval(), c2.par.Variation.eval(),
                                                               c2.par.Tone.eval(), c2.par.Source.eval()), ok)
     assert ok
+
+
+def test_every_ported_organism_draws(td, report):
+    env, c = td
+    from vp_core import studio as ST
+    c.par.Demo.pulse()
+    env.step()
+    res, imgs = [], {}
+    for mode in ST.PORTED:
+        c.par.Organism = mode
+        env.step()
+        s = c.op('vp_glue').module.studio(c)
+        while s.busy():
+            env.step()
+        env.step()
+        img = c.op('poster').image
+        sd = float(img[..., 0].std()) if img is not None else 0
+        imgs[mode] = img
+        res.append((mode, sd))
+    distinct = len({im.tobytes() for im in imgs.values()}) == len(imgs)
+    ok = all(sd > 5 for _, sd in res) and distinct
+    report('every ported organism draws a poster in TD (demo voice)',
+           ', '.join('%s std %.1f' % r for r in res) + '; all different: %s' % distinct, ok)
+    assert ok

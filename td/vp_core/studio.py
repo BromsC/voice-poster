@@ -32,7 +32,7 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     DV = op('vp_debugview').module      # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
-PORTED = ('forms',)                     # organisms ported so far (the others show a notice)
+PORTED = ('forms', 'bodies')                     # organisms ported so far (the others show a notice)
 
 
 class Entry:

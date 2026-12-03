@@ -31,6 +31,7 @@ MODULES = [
     ('vp_audio_io', 'vp_core/audio_io.py'),
     ('vp_studio', 'vp_core/studio.py'),
     ('vp_forms', 'vp_core/forms.py'),
+    ('vp_bodies', 'vp_core/bodies.py'),
     ('vp_glue', 'tdscripts/glue.py'),
 ]
 CALLBACKS = [

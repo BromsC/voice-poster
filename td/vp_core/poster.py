@@ -89,6 +89,8 @@ def _load_pkg(name):
     """Plain Python (tests): explicit relative imports (no dynamic imports in what goes into TD)."""
     if name == 'forms':
         from . import forms as m
+    elif name == 'bodies':
+        from . import bodies as m
     else:
         raise KeyError(name)
     return m

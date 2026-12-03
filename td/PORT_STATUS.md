@@ -36,7 +36,7 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 
 ### 2. Organisms (all settings)
 - [x] **Forms**: Thickness, Edge, Tilt toward the light, Spacing, Direction, Perspective, Light, Crevice shadow, Soft edge (+ Growth, Chaos, Scatter, Pitch steering, Roughness)
-- [ ] **Bodies**: Roundness, Light, Drift, Layering, Contact shadow, Soft edge (+ Growth, Chaos, Scatter, Avoid, Pitch, Branching, Width, Roughness)
+- [x] **Bodies**: Roundness, Light, Drift, Layering, Contact shadow, Soft edge (+ Growth, Chaos, Scatter, Avoid, Pitch, Branching, Width, Roughness). Dots identical to the web (same random numbers, same order)
 - [ ] **Colonies**: Growth, Chaos, Pitch steering, Width, Roughness, Frequency contrast
 - [ ] **Live colonies (v3)**: Go live / Pause, Clear, Fade, Mic sensitivity, New speaker after silence, Main colony size, Main colony growth time, Satellite size, Satellite spread
 - [ ] **Fungus / flower**: Petals, Petal depth, Spiral twist, Clear centre, Syllable lobes, Growth rings, Rim darkness, Light, Soft edge

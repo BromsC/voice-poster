@@ -5,7 +5,8 @@ the browser computed: the 16 kHz samples it analysed, the features, every dot, t
 td/tests/webref/ (gitignored) and rebuilt when docs/index.html or the case list changes. Without node / Playwright
 these tests are skipped.
 
-Per organism the dots are compared either exactly (same random numbers, same order: identical arrays) or, where the
+Per organism the dots are compared either exactly (same random numbers, same order: identical arrays up to the last bit
+of a sine / cosine) or, where the
 port draws the grain with numpy in one go (3D stipple), statistically: grain count per grey level, where the grain
 lies (density map), and the poster image itself (downsampled difference and correlation).
 """
@@ -36,6 +37,11 @@ POSTER_CASES = {
                                    'fmTilt': 70, 'growth': 1.4}, 3, 'stat'),
     'forms_hum_auto': ('hum', {'mode': 'forms', 'tone': 'auto', 'fmRound': 1.0, 'fmSpread': 0.1, 'chaos': 2.5,
                                'dust': 0.6, 'dot': 2}, 1, 'stat'),
+    'bodies_demo': ('demo', {'mode': 'bodies'}, 0, 'exact'),
+    'bodies_speech_v2': ('speech', {'mode': 'bodies', 'bdLayer': 0.5, 'bdShadow': 2, 'scatter': 0.9, 'bdDrift': 1.2},
+                         2, 'exact'),
+    'bodies_hum_dark': ('hum', {'mode': 'bodies', 'tone': 'dark', 'bdRound': 1.6, 'bdSoft': 0.3, 'bdLight': 0.4, 'growth': 1.3,
+                                'avoid': 0.2}, 5, 'exact'),
 }
 T = {'f32': np.float32, 'f64': np.float64, 'u8': np.uint8, 'i8': np.int8, 'i32': np.int32, 'u32': np.uint32,
      'i16': np.int16}
@@ -154,8 +160,13 @@ def test_poster_matches_web(webref, report, cid):
     nw = [len(a) for a in web]
     npy = [len(a) for a in d.levels]
     if how == 'exact':
-        same = all(a.shape == b.shape and np.array_equal(a, b) for a, b in zip(web, d.levels))
-        dots_ok, dots_msg = same, 'identical' if same else 'DIFFER'
+        # same dots in the same order; x / y may differ in the last bit (V8's Math.cos/sin vs numpy's)
+        same = all(a.shape == b.shape and np.array_equal(a[:, 2:], b[:, 2:]) for a, b in zip(web, d.levels))
+        pos = max([float(np.abs(a[:, :2] - b[:, :2]).max()) for a, b in zip(web, d.levels) if len(a) and
+                   a.shape == b.shape] or [0.0]) if same else 1.0
+        dots_ok = same and pos < 1e-12
+        dots_msg = ('%d dots identical (size, grey, order; position |diff| <= %.1g)' % (sum(nw), pos) if dots_ok
+                    else 'DIFFER (levels web %s, port %s)' % (nw, npy))
     else:
         tot_w, tot_p = sum(nw), sum(npy)
         rel = [abs(a - b) / max(1, a) for a, b in zip(nw, npy) if a > 500]
@@ -169,7 +180,7 @@ def test_poster_matches_web(webref, report, cid):
     mad = float(np.abs(a - b).mean())
     icorr = float(np.corrcoef(a.ravel(), b.ravel())[0, 1])
     if how == 'exact':
-        img_ok = mad < 1.0 and icorr > 0.999
+        img_ok = mad < 1.5 and icorr > 0.999      # the browser composites in 8 bit: slightly darker where dense
         img_msg = 'image 600 px, 10x10 blocks: mean |diff| %.2f / 255, corr %.4f' % (mad, icorr)
     else:
         # the grain's own noise: the same poster with an independent stipple draw
