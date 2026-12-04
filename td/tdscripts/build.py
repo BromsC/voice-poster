@@ -219,6 +219,9 @@ def _poster_network(c, mic):
     out = c.create(_optype('nullTOP'), 'out_poster')
     out.nodeX, out.nodeY = x0 + 600, 300
     _wire(comp, out)
+    ol = c.create(_optype('nullTOP'), 'out_live')        # the clean live output (Live page: Go live)
+    ol.nodeX, ol.nodeY = x0 + 600, 450
+    _wire(comp, ol)
 
     pl = c.create(_optype('audiofileinCHOP'), 'voice_player')
     pl.nodeX, pl.nodeY = x0, -100
@@ -305,7 +308,7 @@ def _build_inside(c, keep=None):
     # inputs
     mic = c.create(_optype('audiodeviceinCHOP'), 'in_mic')
     mic.nodeX, mic.nodeY = 0, 200
-    flag = c.create(_optype('constantCHOP'), 'live_flag')        # 1 while the live colonies listen
+    flag = c.create(_optype('constantCHOP'), 'live_flag')        # 1 while Go live is on (any organism)
     flag.nodeX, flag.nodeY = 0, 350
     setp(flag, 'const0name', 'live')
     setp(flag, 'const0value', 0)

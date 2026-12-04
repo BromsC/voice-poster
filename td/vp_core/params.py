@@ -47,6 +47,25 @@ SPECS = [
     ('Voices', 'Transcript', 'Transcript (typed)', None, 'str', '', None, None, None),
     ('Voices', 'Suggest', 'Suggest keyword', None, 'pulse', None, None, None, None),
 
+    # ---- Live: the microphone drives the organism (Colonies grow per frame, the others are recomputed)
+    ('Live', 'Live', 'Go live (microphone)', None, 'toggle', False, None, None, None),
+    ('Live', 'Livemode', 'Live mode', 'liveMode', 'menu', 'rolling',
+     *_m(('rolling', 'Rolling - always the last seconds, keeps reshaping'),
+         ('session', 'Session - grows one poster until you stop')), None),
+    ('Live', 'Livewindow', 'Rolling: window (s)', 'liveWin', 'float', 10.0, 3.0, 30.0, None),
+    ('Live', 'Liveevery', 'Update every (s)', 'liveEvery', 'float', 1.5, 0.5, 5.0, None),
+    ('Live', 'Livetrans', 'Transition', 'liveTrans', 'menu', 'grow',
+     *_m(('grow', 'Grow - the new sound grows in'), ('fade', 'Crossfade')), None),
+    ('Live', 'Livexfade', 'Crossfade time (s)', 'liveXfade', 'float', 0.6, 0.0, 3.0, None),
+    ('Live', 'Livegate', 'Voice threshold (dBFS)', 'liveGate', 'float', -50.0, -80.0, -20.0, None),
+    ('Live', 'Livegain', 'Mic gain (dB)', 'liveGain', 'float', 0.0, -20.0, 30.0, None),
+    ('Live', 'Livestop', 'Session: stop after silence (s, 0 = never)', 'liveStop', 'float', 4.0, 0.0, 30.0, None),
+    ('Live', 'Livetype', 'Show type (title, info, data line)', 'liveType', 'toggle', False, None, None, None),
+    ('Live', 'Livemeter', 'Show mic meter + status', 'liveMeter', 'toggle', True, None, None, None),
+    ('Live', 'Livesave', 'Save live audio as a voice', None, 'pulse', None, None, None, None),
+    ('Live', 'Liveclear', 'Clear (start empty)', None, 'pulse', None, None, None, None),
+    ('Live', 'Liveexit', 'Exit live view (back to the poster)', None, 'pulse', None, None, None, None),
+
     # ---- Organism
     ('Organism', 'Organism', 'Organism', 'mode', 'menu', 'forms', [o for o, _ in ORGANISMS],
      [lbl for _, lbl in ORGANISMS], None),
@@ -81,10 +100,7 @@ SPECS = [
     ('Organism', 'Bdlayer', 'Layering (front hides back)', 'bdLayer', 'float', 1.0, 0.0, 1.0, ('bodies',)),
     ('Organism', 'Bdshadow', 'Contact shadow', 'bdShadow', 'float', 1.0, 0.0, 3.0, ('bodies',)),
     ('Organism', 'Bdsoft', 'Soft edge', 'bdSoft', 'float', 1.0, 0.0, 3.0, ('bodies',)),
-    # Colonies: live (v3)
-    ('Organism', 'Live', 'Live colonies (microphone)', None, 'toggle', False, None, None, ('bloom',)),
-    ('Organism', 'Liveclear', 'Clear live colonies', None, 'pulse', None, None, None, ('bloom',)),
-    ('Organism', 'Liveexit', 'Exit live view', None, 'pulse', None, None, None, ('bloom',)),
+    # Colonies: live (v3); Go live / Clear / Exit are on the Live page
     ('Organism', 'Livefade', 'Live: fade', 'liveFade', 'float', 0.03, 0.0, 0.2, ('bloom',)),
     ('Organism', 'Livesens', 'Live: mic sensitivity', 'sens', 'float', 0.6, 0.0, 1.0, ('bloom',)),
     ('Organism', 'Livegap', 'Live: new speaker after silence (s)', 'speakerGap', 'float', 3.0, 0.5, 10.0, ('bloom',)),
@@ -230,7 +246,7 @@ SPECS = [
 
     # ---- Output
     ('Output', 'View', 'Container shows', None, 'menu', 'poster',
-     *_m(('poster', 'Poster'), ('debug', 'Analysis debug panel')), None),
+     *_m(('poster', 'Poster'), ('live', 'Live output (out_live)'), ('debug', 'Analysis debug panel')), None),
     ('Output', 'Previewwidth', 'Preview width (px)', None, 'int', 800, 200, 2400, None),
     ('Output', 'Exportfolder', 'Export folder', None, 'folder', '', None, None, None),
     ('Output', 'Dpi', 'PNG resolution (dpi)', None, 'int', 300, 72, 600, None),
@@ -240,7 +256,7 @@ SPECS = [
     ('Output', 'Saveaudio', 'Save audio (.wav) to export folder', None, 'pulse', None, None, None, None),
 ]
 
-PAGES = ['Voices', 'Organism', 'Grain', 'Marks', 'Colour', 'Layout', 'Animation', 'Output']
+PAGES = ['Voices', 'Live', 'Organism', 'Grain', 'Marks', 'Colour', 'Layout', 'Animation', 'Output']
 BY_NAME = {s[1]: s for s in SPECS}
 WEB = {s[1]: s[3] for s in SPECS if s[3]}
 PULSES = [s[1] for s in SPECS if s[4] == 'pulse']

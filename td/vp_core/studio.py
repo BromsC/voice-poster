@@ -25,6 +25,7 @@ try:
     from . import colonies as CO
     from . import marks as MK
     from . import typeset as TY
+    from . import livepost as LP
 except ImportError:                     # TouchDesigner: sibling Text DATs
     J = op('vp_jsmath').module          # noqa: F821
     WF = op('vp_webfeat').module        # noqa: F821
@@ -36,6 +37,7 @@ except ImportError:                     # TouchDesigner: sibling Text DATs
     CO = op('vp_colonies').module       # noqa: F821
     MK = op('vp_marks').module          # noqa: F821
     TY = op('vp_typeset').module        # noqa: F821
+    LP = op('vp_livepost').module       # noqa: F821
 
 AUDIO_EXT = ('.wav', '.wave', '.aif', '.aiff', '.aifc')
 PORTED = ('forms', 'bodies', 'bloom', 'fungus', 'chladni', 'spectro', 'growth', 'shell')      # all eight organisms
@@ -129,6 +131,11 @@ class Studio:
         self.live_listening = False
         self.live_view = False
         self.live_layer, self.live_key, self.live_lastT = None, None, None
+        # live mode for every other organism: the mic recomputes the poster in the background (livepost)
+        self.lp = LP.LivePoster()
+        self.lp_view = False
+        self._lp_err = ''
+        self._mic_warned = False
         # type and symbols: a glyph source (TouchDesigner: Text TOP) wrapped in typeset.Glyphs; None = no text
         self.glyphs = None
         self._type, self._type_key = None, None
@@ -351,6 +358,8 @@ class Studio:
         mode = P['mode']
         if mode == 'bloom' and self.live_view:
             return self._live_frame(P, W, H, now)
+        if self.lp_view and mode != 'bloom':
+            return self._lp_frame(P, variation, W, H, now)
         d, vs = self.dots(P, variation, now)
         col = PO.tone(P, vs[0] if vs else None)
         if mode not in PORTED:
@@ -424,10 +433,20 @@ class Studio:
         """The poster's type (title, info, keyword, data line, colour key, IPA line) on a transparent Canvas, cached.
         Live view: title + info + the live data line."""
         live = P['mode'] == 'bloom' and self.live_view
+        lpv = self.in_lp_view(P)
         if live:
             col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
             vs, v0 = [], None
             ld = self.live.data_text() if self.live is not None else None
+        elif lpv:
+            r = self.lp.res
+            if not LP.opt(P, 'liveType') or r is None:
+                if self._type is None or self._type_key != ('none', W, H):
+                    self._type, self._type_key = R.Canvas(W, H, transparent=True), ('none', W, H)
+                return self._type
+            vs, v0 = [r.voice], r.voice
+            col = PO.tone(P, v0)
+            ld = None
         else:
             vs = self.voices(P)
             v0 = vs[0] if vs else None
@@ -435,7 +454,7 @@ class Studio:
             ld = None
         tk = tuple(P[k] for k in TYPE_KEYS)
         key = (W, H, col['fg'], col['bg'], tk, live, ld, variation, self.glyphs is not None,
-               tuple((v.uid, v.name, v.keyword, v.transcript) for v in vs))
+               tuple((v.uid, v.name, v.keyword, v.transcript, id(v.F)) for v in vs))
         if key != self._type_key:
             cv = R.Canvas(W, H, transparent=True)
             if self.glyphs is not None:
@@ -449,6 +468,8 @@ class Studio:
     def overlay(self, P, W, H, now=None, variation=0):
         """Things drawn on top, not scaled by the camera: live frequency strip + type. Transparent Canvas."""
         tl = self.type_layer(P, W, H, variation)
+        if self.in_live_view(P):
+            tl = self._live_marks(P, W, H, tl)
         e = self.entry()
         spec = (P['mode'] == 'bloom' and self.live_view and self.live_listening and P.get('liveSpec')
                 and self.live is not None) or (self.playing and P.get('liveSpec') and e is not None and e.F is not None
@@ -466,6 +487,92 @@ class Studio:
             fi = min(F.N - 1, int(math.floor(self.progress(now) * F.N)))
             live_spec(cv, W, H, col['fg'], F.spec[fi].astype(np.float64) ** P['contrast'])
         return _over_layer(tl, cv)                            # type over the strip (the web draws it after)
+
+    def _live_marks(self, P, W, H, tl):
+        """Live view: the mic level bar and, when the mic sends only zeros, a warning on top of the type."""
+        warn = self.lp.meter.silent_mic and self.live_on()
+        if not (LP.opt(P, 'liveMeter') or warn):
+            return tl
+        if self.lp_view and self.lp.res is not None:
+            col = PO.tone(P, self.lp.res.voice)
+        else:
+            col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+        cv = R.Canvas(W, H, transparent=True)
+        if LP.opt(P, 'liveMeter'):
+            LP.draw_meter(cv, W, H, col['fg'], self.lp.meter, LP.opt(P, 'liveGate'))
+            line = self.lp.status() if self.lp_view else ('LIVE COLONIES' if self.live_listening else 'LIVE PAUSED')
+            _small(cv, W * 0.06, H * 0.955, line, col)
+        if warn:
+            _small(cv, W * 0.06, H * 0.03, LP.MIC_HELP, col, wrap=True)
+        return _over_layer(cv, tl)
+
+    # ------------------------------------------------------------------ live mode (every organism)
+    def in_lp_view(self, P):
+        return self.lp_view and P['mode'] != 'bloom'
+
+    def in_live_view(self, P):
+        return self.in_lp_view(P) or (P['mode'] == 'bloom' and self.live_view)
+
+    def live_on(self):
+        """The mic is being listened to (any live mode)."""
+        return self.live_listening or self.lp.listening
+
+    def live_go(self, organism, mode):
+        """Go live: Colonies grow per frame (v3); every other organism is recomputed from the mic (livepost)."""
+        self.stop()
+        self.lp.meter.reset()
+        self._mic_warned = False
+        if organism == 'bloom':
+            self.lp.stop()
+            self.lp_view = False
+            if not self.live_listening:
+                self.live_start()
+        else:
+            if self.live_listening or self.live_view:
+                self.live_exit()
+            self.lp.start(mode)
+            self.lp_view = True
+            self.say('live %s: listening (speak into the microphone)' % mode)
+
+    def live_off(self):
+        """Go live off: stop listening, keep the live view (Export PNG, Save live audio, Exit live view)."""
+        self.live_pause()
+        if self.lp.listening:
+            self.lp.stop()
+            self.say('live: stopped - Export PNG, Save live audio as a voice, Clear, or Go live again')
+
+    def live_leave(self):
+        """Exit live view: back to the poster of the current voice."""
+        self.live_exit()
+        self.lp.stop()
+        self.lp_view = False
+
+    def live_save(self):
+        """The live audio (session, or the rolling window) -> a new voice in the voices folder."""
+        x, sr = self.lp.audio()
+        if self.lp_view is False or x is None or not sr or x.size < sr * 0.5:
+            self.say('Save live audio: nothing recorded yet (Go live with an organism other than Colonies)')
+            return None
+        dst = self._unique(time.strftime('live-%Y%m%d-%H%M%S'))
+        AIO.write_wav(dst, x, sr)
+        return self._added(dst, 'Live ' + time.strftime('%H:%M'))
+
+    def _lp_frame(self, P, variation, W, H, now):
+        try:
+            cv = self.lp.frame(P, variation, W, H, self.glyphs, now)
+            self._lp_err = ''
+        except Exception as e:
+            msg = '%s: %s' % (type(e).__name__, e)
+            if msg != self._lp_err:
+                self.say('live poster error: ' + msg)
+                self._lp_err = msg
+            self.lp._job = None
+            col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
+            cv = self.lp._img if self.lp._img is not None else R.Canvas(W, H, col['bg'])
+        lv = min(1.0, max(0.0, (self.lp.meter.db + 60) / 50)) if self.lp.listening else 0.0
+        self.pulseV = self.pulseV * 0.7 + lv * 0.3
+        self.camera = 1 + P['pulse'] * self.pulseV * 0.05
+        return cv
 
     # ------------------------------------------------------------------ live colonies
     def live_start(self):
@@ -490,10 +597,19 @@ class Studio:
     def live_clear(self):
         if self.live is not None:
             self.live.clear()
+        self.lp.clear()
 
-    def live_feed(self, x, sr):
+    def live_feed(self, x, sr, P=None):
+        """New microphone samples while live: the level meter, then Colonies or the live poster."""
+        P = P or {}
+        x = LP.mono(x)
+        self.lp.feed(x, sr, P)                       # meter always; buffer only while the live poster listens
         if self.live_listening and self.live is not None:
-            self.live.feed(x, sr)
+            g = LP.opt(P, 'liveGain')
+            self.live.feed(x * 10 ** (g / 20.0) if g else x, sr)
+        if self.lp.meter.silent_mic and not self._mic_warned:
+            self._mic_warned = True
+            self.say(LP.MIC_HELP)
 
     def _live_frame(self, P, W, H, now):
         """liveDraw(): analyse + grow, new dots into a persistent layer that fades with age."""
@@ -541,6 +657,9 @@ class Studio:
         if live:                                    # renderLiveFull: every stored dot, faded by age
             col = PO.TONES['dark' if P['tone'] == 'dark' else 'light']
             lvl = self.live.levels(P)
+        elif self.in_lp_view(P) and self.lp.res is not None:     # the live poster on screen
+            d, vs = self.lp.dots_voices()
+            col = PO.tone(P, vs[0])
         else:
             d, vs = self.dots(P, variation, wait=False)
             col = PO.tone(P, vs[0] if vs else None)
@@ -556,7 +675,8 @@ class Studio:
                         sz = np.maximum(minPx, a[:, 2] * W)
                         cv.squares(a[:, 0] * W - sz / 2, a[:, 1] * W - y0 - sz / 2, sz, col['fg'], al)
             else:
-                MK.draw(cv, _shift(d.levels, y0 / W), W, P, vs[0] if vs else None, col, self.glyphs, orig=d.orig)
+                MK.draw(cv, _shift(d.levels, y0 / W), W, P, vs[0] if vs else None, col, self.glyphs,
+                        orig=getattr(d, 'orig', None))
             if self.glyphs is not None:             # type, drawn into every strip it reaches
                 if live:
                     TY.draw_type(cv, P, W, H, col, None, 1, self.glyphs, dy=y0)
@@ -573,8 +693,8 @@ class Studio:
     def file_base(self, P, variation):
         e = self.entry()
         name = (e.name if e else 'voice') or 'voice'
-        if P['mode'] == 'bloom' and self.live_view:
-            return 'live_' + time.strftime('%Y-%m-%d-%H-%M-%S')
+        if self.in_live_view(P):
+            return 'live_%s_%s' % (P['mode'], time.strftime('%Y-%m-%d-%H-%M-%S'))
         safe = ''.join(c if c.isalnum() else '-' for c in name).strip('-') or 'voice'
         return 'poster_%s_%s_v%d' % (safe, P['mode'], variation)
 
@@ -663,6 +783,28 @@ def live_spec(cv, W, H, colour, energies):
         for a in sorted(set(al)):
             idx = [i for i, v in enumerate(al) if v == a]
             cv.squares(np.array(xs)[idx], np.array(ys)[idx], d, colour, a)
+
+
+def _small(cv, x, y, text, col, wrap=False):
+    """One line (or a few, wrap=True) of small status text in the bitmap font, left-aligned at (x, y)."""
+    scale = max(1, cv.W // 700)
+    text = text.upper()
+    lines = [text]
+    if wrap:
+        per = max(20, int((cv.W - 2 * x) / (6 * scale)))
+        words, lines, cur = text.split(), [], ''
+        for w in words:
+            if len(cur) + len(w) + 1 > per:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = (cur + ' ' + w).strip()
+        lines.append(cur)
+    h = len(lines) * 11 * scale + 4
+    img = np.zeros((h, cv.W, 3), np.uint8)
+    for i, ln in enumerate(lines):
+        DV.text(img, int(x), 2 + i * 11 * scale, ln, color=(255, 255, 255), scale=scale, align='left')
+    cv.blit_mask(img[..., 0].astype(np.float32) / 255.0, 0, int(y), col['fg'])
 
 
 def _msg(cv, lines, col):
