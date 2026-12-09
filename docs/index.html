@@ -61,6 +61,7 @@
       <h1>Voice → Poster</h1>
       <select id="verSel" title="Earlier versions, to compare">
         <option value="index.html">Current</option>
+        <option value="v12-grid.html">v12 grid</option>
         <option value="v11-chladni.html">v11 chladni</option>
         <option value="v10-captions.html">v10 captions</option>
         <option value="v9-ipa-mix.html">v9 IPA mix</option>
@@ -411,8 +412,26 @@
         <option value="dots">Dots (grain)</option>
         <option value="ipa">IPA symbols — each mark is the consonant of its moment</option>
       </select>
+      <label>Symbols in the marks (any characters, e.g. ●⌃◼︎⎮ · empty = IPA)</label>
+      <input type="text" data-p="symSet" value="" placeholder="IPA symbols">
+      <div id="symOnly" style="display:none">
+        <label>Which symbol a mark gets</label>
+        <select data-p="symPick">
+          <option value="sound">By sound — each symbol stands for a group of sounds (plosive … lateral)</option>
+          <option value="mix">Evenly mixed</option>
+        </select>
+      </div>
+      <label class="inline"><input type="checkbox" data-p="ipaGrid"> Grid — IPA marks sit in a fixed grid (highlights become equal cells)</label>
+      <div id="gridOnly" style="display:none">
+        <label>Grid size (columns across the poster) <span class="val"></span></label>
+        <input type="range" data-p="gridCols" min="8" max="120" step="1" value="48">
+        <label>Gap between cells <span class="val"></span></label>
+        <input type="range" data-p="gridGap" min="0" max="0.5" step="0.01" value="0.12">
+      </div>
+      <div id="sizeOnly">
       <label>Symbol size <span class="val"></span></label>
       <input type="range" data-p="ipaSize" min="4" max="40" step="0.5" value="14">
+      </div>
       <label>Symbol density <span class="val"></span></label>
       <input type="range" data-p="ipaDensity" min="0.1" max="5" step="0.01" value="1">
       <label>Symbol weight</label>
@@ -573,7 +592,7 @@ const P = {
   shTurns: 1.6, shExpand: 3, shOpen: 0.3, shTravel: 0.8, shTilt: 35, shRot: 0, shLight: 0.85, shAO: 1, shRibs: 0.35,
   fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
   marks: 'dots', ipaSize: 14, ipaDensity: 1, ipaWeight: '600', colorMode: 'mono', colorChroma: 1, ipaLine: false,
-  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5,
+  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5, ipaGrid: false, gridCols: 48, gridGap: 0.12, symSet: '', symPick: 'sound',
   threeBy: 'pitch', col1: '#0078bf', col2: '#ff48b0', col3: '#ffd400', threeDither: 0.35, colorKey: true,
   captions: 'line', capPos: 'bottom', capSize: 30,
   autoplay: true, loop: false, speed: 1, glow: 0.6, trail: 0, pulse: 0.4, zoom: 0, liveSpec: true,
@@ -1984,6 +2003,25 @@ const M_SIM = [   //  plo  nas  tri  tap  fri  lfr  app  lap
 const IPA_INFO = [];   // per symbol: { m: manner, pl: place, v: voiced }  (first place it appears in the chart)
 IPA_ROWS.forEach(([, row], m) => Object.entries(row).forEach(([pl, pair]) => [...pair].forEach((c, v) => {
   if (c === ' ') return; const i = IPA_SYMS.indexOf(c); if (i >= 0 && !IPA_INFO[i]) IPA_INFO[i] = { m, pl: +pl, v }; })));
+// Custom mark symbols (Marks › Symbols): any characters typed by the user replace the IPA letters on the poster. Split
+// into graphemes so e.g. ◼︎ keeps its variation selector; spaces only separate. The IPA symbol is still chosen from the
+// sound (and still sets the colour); "by sound" shows the custom symbol for its sound group: the chart's manners in
+// order (plosive, nasal, trill, tap, fricative, lateral fricative, approximant, lateral), split further by place when
+// there are more than 8 symbols. "Evenly mixed" picks one per mark at random.
+let _cs = { src: null, list: null };
+function customSyms() {
+  const src = String(P.symSet || '').trim();
+  if (_cs.src === src) return _cs.list;
+  let list = null;
+  if (src) {
+    list = typeof Intl !== 'undefined' && Intl.Segmenter
+      ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(src)].map(g => g.segment) : Array.from(src);
+    list = list.filter(c => c.trim());
+    if (!list.length) list = null;
+  }
+  _cs = { src, list }; return list;
+}
+const customFor = (cs, s) => { const i = IPA_INFO[s]; return cs[clamp(Math.floor((i.m + i.pl / 11) * cs.length / 8), 0, cs.length - 1)]; };
 // each place of articulation has its own hue (lips red → teeth/ridge yellow → palate cyan → velum blue → throat magenta);
 // manner and voicing nudge the lightness
 const PLACE_HUE = [35, 55, 75, 95, 130, 165, 200, 245, 285, 320, 350], MANNER_DL = [-8, -4, 0, 2, 6, 4, 8, 6];
@@ -2054,7 +2092,7 @@ function transcriptWords(F, text) {
 const transcriptOf = v => v ? (v.transcript || v.keyword || '') : '';
 const markKey = () => { const v = activeVoices()[0];
   return [P.marks, P.colorMode, P.ipaSize, P.ipaDensity, P.colorChroma, P.ipaWeight, P.font, P.ipaSpread, P.colorSymbol, P.wordMix, transcriptOf(v),
-    P.threeBy, P.col1, P.col2, P.col3, P.threeDither].join('|'); };
+    P.threeBy, P.col1, P.col2, P.col3, P.threeDither, P.ipaGrid, P.gridCols, P.gridGap, P.symSet, P.symPick].join('|'); };
 const hashK = (k, L, salt = 0) => (Math.imul((k >> 2) ^ Math.imul(L + 1 + salt * 7919, 0x9e3779b9), 2654435761 + salt * 2) >>> 0) / 4294967296;
 // ---- 3 colours: every frame gets a value 0..1 from pitch or loudness, ranked within the recording (so all three
 // colours are used); a mark takes colour 1 / 2 / 3 by thirds, with a dithered border (each grain stays one pure ink)
@@ -2084,19 +2122,44 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
   const F = v.feat, N = F.N, col = tone(v), cm = P.colorMode, dist = symDist(F), gp = glyphPal(F, col.bg), ph = phonetics(F);
   const wt = P.wordMix > 0 && P.marks === 'ipa' ? transcriptWords(F, transcriptOf(v)) : null, words = wt && wt.words.length ? wt : null;
   const fOf = t => ph.near[Math.min(N - 1, Math.max(0, Math.floor(t * N)))];
-  const px = Math.max(4, P.ipaSize / 1000 * W), keep = clamp(P.ipaDensity * 1.4 * (1.1 / P.ipaSize) ** 2, 0, 1);
+  // Grid (IPA symbols): every mark sits in a cell of a fixed grid, gridCols square cells across the poster (rows fill
+  // the height, centred), so it scales with any size / format. Box = cell minus the gap; the letter is sized to the
+  // box as a free highlight is (box height = 1.22 × size). The newest mark in a cell covers the older one.
+  const G = P.ipaGrid && P.marks === 'ipa' ? (() => { const c = W / P.gridCols, rows = Math.max(1, Math.floor(W * AR / c));
+    return { c, rows, oy: (W * AR - rows * c) / 2, b: c * (1 - P.gridGap) }; })() : null;
+  const px = G ? G.b / 1.22 : Math.max(4, P.ipaSize / 1000 * W), size = G ? px * 1000 / W : P.ipaSize;
+  const keep = clamp(P.ipaDensity * 1.4 * (1.1 / size) ** 2, 0, 1);
   ctx.save();
   ctx.font = `${P.ipaWeight} ${px}px "${P.font}", "Noto Sans", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const wid = {}; const wOf = c => wid[c] ?? (wid[c] = ctx.measureText(c).width);
   const B = ctx.getTransform();                                          // keep the canvas' own transform (pixel density, camera)
   // one mark as text: a symbol or a word, mono / sound colour / highlight box + complementary letter
   const tv = cm === 'three' ? threeVal(F) : null, tcols = threeCols();
+  // a grid box in device pixels (crisp edges; neighbouring boxes line up exactly), else in the mark's own transform
+  const gridBox = (x, y, w, h) => {
+    if (B.b || B.c) { ctx.fillRect(-w / 2, -h / 2, w, h); return; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const x0 = Math.round(B.a * (x - w / 2) + B.e), x1 = Math.round(B.a * (x + w / 2) + B.e);
+    const y0 = Math.round(B.d * (y - h / 2) + B.f), y1 = Math.round(B.d * (y + h / 2) + B.f);
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.setTransform(B.a, B.b, B.c, B.d, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
+  };
   const text = (c, x, y, sz, L, fi, s, dust, h3) => {
+    let bw = 0, bh = 0;
+    if (G) {                                                              // snap to the grid (a word spans the cells it needs)
+      const k = Math.max(1, Math.ceil((wOf(c) + px * 0.16 + G.c - G.b) / G.c));
+      const gc = clamp(Math.floor(x / G.c - (k - 1) / 2), 0, Math.max(0, P.gridCols - k)), gr = clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1);
+      x = (gc + k / 2) * G.c; y = G.oy + (gr + 0.5) * G.c; sz = 1; bw = k * G.c - (G.c - G.b); bh = G.b;
+    }
     ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
+    if (G && (cm !== 'highlight' || dust)) { ctx.globalAlpha = 1; ctx.fillStyle = col.bg; gridBox(x, y, bw, bh); }
     if (tv && !dust) { ctx.globalAlpha = 0.6 + 0.4 * ALPHA[L]; ctx.fillStyle = tcols[threeIdx(tv[fi], h3)]; }
     else if (cm === 'highlight' && !dust) {
-      const cc = symColors(F, gp, fi, s), w = wOf(c) + px * 0.16, hh = px * 1.22;
-      ctx.globalAlpha = 1; ctx.fillStyle = cc.box; ctx.fillRect(-w / 2, -hh / 2, w, hh); ctx.fillStyle = cc.letter;
+      const cc = symColors(F, gp, fi, s);
+      ctx.globalAlpha = 1; ctx.fillStyle = cc.box;
+      if (G) gridBox(x, y, bw, bh);
+      else { const w = wOf(c) + px * 0.16, hh = px * 1.22; ctx.fillRect(-w / 2, -hh / 2, w, hh); }
+      ctx.fillStyle = cc.letter;
     } else if (cm !== 'mono' && !dust) { ctx.globalAlpha = 0.55 + 0.45 * ALPHA[L]; ctx.fillStyle = symColors(F, gp, fi, s).sound; }
     else { ctx.globalAlpha = dust ? 0.5 : ALPHA[L]; ctx.fillStyle = fg; }
     ctx.fillText(c, 0, 0);
@@ -2138,16 +2201,29 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
     ctx.restore(); return;
   }
   // IPA symbols: a deterministic subset of the dots (fewer when bigger); some of them are transcript words
-  dots.forEach((a, L) => {
+  const cs = customSyms();
+  const symOf = (s, k, L) => !cs ? IPA_SYMS[s] : P.symPick === 'mix' ? cs[Math.floor(hashK(k, L, 6) * cs.length) % cs.length] : customFor(cs, s);
+  const one = (a, L, k, h) => {
     const sz = 0.75 + 0.45 * ALPHA[L];                                    // darker grain → slightly bigger letters
+    const t = a[k + 3], x = a[k] * W, y = a[k + 1] * W, dust = t === 0, fi = fOf(t);
+    if (dust) { const S = cs || IPA_SYMS; if (h < keep * 0.3) text(S[Math.floor(h / keep / 0.3 * S.length) % S.length], x, y, sz, L, 0, 0, true); return; }
+    if (words && hashK(k, L, 1) < P.wordMix) { text(words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)); return; }
+    const s = pickSym(dist, fi, hashK(k, L, 2));
+    text(symOf(s, k, L), x, y, sz, L, fi, s, false, hashK(k, L, 5));
+  };
+  if (G) {
+    // grid: marks drawn in time order (the dust first), so the latest moment of the voice in a cell wins it — the
+    // grid updates as the voice moves while playing, and ends on the same poster as the still one
+    const sel = [];
+    dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= t0 || t > t1) continue;
+      const h = hashK(k, L); if (h < keep) sel.push({ t, L, k, h }); } });
+    sel.sort((p, q) => p.t - q.t);
+    for (const m of sel) one(dots[m.L], m.L, m.k, m.h);
+  } else dots.forEach((a, L) => {
     for (let k = 0; k < a.length; k += 4) {
       const t = a[k + 3]; if (t <= t0 || t > t1) continue;
       const h = hashK(k, L); if (h >= keep) continue;
-      const x = a[k] * W, y = a[k + 1] * W, dust = t === 0, fi = fOf(t);
-      if (dust) { if (h < keep * 0.3) text(IPA_SYMS[Math.floor(h / keep / 0.3 * IPA_SYMS.length) % IPA_SYMS.length], x, y, sz, L, 0, 0, true); continue; }
-      if (words && hashK(k, L, 1) < P.wordMix) { text(words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)); continue; }
-      const s = pickSym(dist, fi, hashK(k, L, 2));
-      text(IPA_SYMS[s], x, y, sz, L, fi, s, false, hashK(k, L, 5));
+      one(a, L, k, h);
     }
   });
   ctx.restore();
@@ -2240,15 +2316,16 @@ function drawIpaLine(ctx, W, H, col, v, mx) {
   const F = v.feat, seq = ipaSequence(F), gp = glyphPal(F, col.bg), cm = P.colorMode, fs = W * 0.024;
   ctx.save(); ctx.font = `${P.ipaWeight} ${fs}px "${P.font}", "Noto Sans", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  let x = mx; const y = H * 0.915, hh = fs * 1.3;
+  let x = mx; const y = H * 0.915, hh = fs * 1.3, cs = customSyms();
   for (const o of seq) {
     if (o.gap) x += fs * 0.6;
-    const w = ctx.measureText(o.c).width + fs * 0.22;
+    const si = IPA_SYMS.indexOf(o.c), c = cs ? customFor(cs, si) : o.c;
+    const w = ctx.measureText(c).width + fs * 0.22;
     if (x + w > W - mx) break;
-    const cc = symColors(F, gp, o.fi, IPA_SYMS.indexOf(o.c));
+    const cc = symColors(F, gp, o.fi, si);
     if (cm === 'highlight') { ctx.fillStyle = cc.box; ctx.fillRect(x, y - hh / 2, w, hh); ctx.fillStyle = cc.letter; }
     else ctx.fillStyle = cm === 'sound' ? cc.sound : cm === 'three' ? threeCols()[threeIdx(threeVal(F)[o.fi], 0.5)] : col.fg;
-    ctx.fillText(o.c, x + w / 2, y);
+    ctx.fillText(c, x + w / 2, y);
     x += w + fs * 0.14;
   }
   ctx.restore();
@@ -2688,7 +2765,9 @@ function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' :
   $('bodiesOnly').style.display = P.mode === 'bodies' ? '' : 'none'; $('fungusOnly').style.display = P.mode === 'fungus' ? '' : 'none';
   $('shellOnly').style.display = P.mode === 'shell' ? '' : 'none'; $('threeOnly').style.display = P.colorMode === 'three' ? '' : 'none';
   $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none';
-  $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none'; }
+  $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none';
+  $('gridOnly').style.display = P.ipaGrid ? '' : 'none'; $('sizeOnly').style.display = P.ipaGrid ? 'none' : '';
+  $('symOnly').style.display = customSyms() ? '' : 'none'; }
 syncPanels();
 
 // ---------------------------------------------------------------- looks (named presets) + remembered settings
@@ -2714,8 +2793,10 @@ const BUILTIN_LOOKS = [
   { name: 'Shell', settings: { mode: 'shell', growth: 1, chaos: 1, tone: 'light' } },
   { name: 'Chladni plate', settings: { mode: 'chladni', growth: 1, tone: 'dark', marks: 'dots', colorMode: 'mono' } },
   { name: 'Forms', settings: { mode: 'forms', growth: 1.15, chaos: 1, tone: 'light' } },
-  { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true } },
-  { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true } },
+  { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true, ipaGrid: false, symSet: '' } },
+  { name: 'IPA highlight grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '' } },
+  { name: 'Symbol grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '●⌃◼︎⎮', symPick: 'sound', wordMix: 0 } },
+  { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true, ipaGrid: false, symSet: '' } },
   { name: 'Sound colour grain', settings: { marks: 'dots', colorMode: 'sound', ipaLine: true } },
   { name: 'Fungus curl', settings: { mode: 'fungus', growth: 1.5, chaos: 1, fsPetals: 2, fsDepth: 0.9, fsTwist: 1, tone: 'light' } },
 ];
