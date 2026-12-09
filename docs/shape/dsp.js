@@ -242,7 +242,7 @@ export function createAnalyser({ floor = null } = {}) {
     logs: [new Float64Array(NB), new Float64Array(NB), new Float64Array(NB)],   // log spectra, ring of FLUX_LAG + 1
     x16: new Float64Array(N16), x12: new Float64Array(N12), lpcBuf: new Float64Array(LW), lpcA: new Float64Array(C.LPC_ORDER + 1),
     yd: new Float64Array(400), ydp: new Float64Array(400),
-    guard: [],                // recent voiced semitones (octave guard)
+    guard: [], guardMiss: 0,  // recent voiced semitones (octave guard)
     vRun: 0, uRun: 0, voiced: false,
     hist: [],                 // last frames: {k, L, sf, flat, cent, voicedRaw}
     lastOnset: -1e9, onsetInfo: null,
@@ -286,9 +286,11 @@ export function analyseFrame(frame, st) {
   const lm = st.lm || (st.lm = new Float64Array(C.MEL_BANDS));
   for (let b = 0; b < C.MEL_BANDS; b++) { let s = 0; const f = MEL[b]; for (let j = 0; j < f.ks.length; j++) s += P[f.ks[j]] * f.ws[j]; lm[b] = Math.log(s + 1e-12); }
   out.mfcc = DCT.map(row => { let s = 0; for (let m = 0; m < C.MEL_BANDS; m++) s += row[m] * lm[m]; return s; });
-  // spectral flux (log magnitude, SuperFlux max filter on the frame FLUX_LAG back)
+  // spectral flux (log magnitude, SuperFlux max filter on the frame FLUX_LAG back). Bins are clamped at the
+  // noise floor (+3 dB, spread over the bins): gating, so room noise and digital silence give no flux.
   const cur = st.logs[(k) % st.logs.length], prev = st.logs[(k + 1) % st.logs.length];
-  for (let i = 0; i < NB; i++) cur[i] = 10 * Math.log10(P[i] + 1e-10);
+  const pfl = 10 ** (((floor ?? C.FLOOR_DEFAULT) + C.FLUX_FLOOR_DB) / 10) / (NB - 1);
+  for (let i = 0; i < NB; i++) cur[i] = 10 * Math.log10(P[i] > pfl ? P[i] : pfl);
   let sf = 0;
   if (k >= C.FLUX_LAG) {
     for (let i = K50; i <= K12K; i++) {
@@ -299,8 +301,8 @@ export function analyseFrame(frame, st) {
   }
   out.sf = sf;
   // CPP: cepstrum of the dB spectrum, peak in 2-16.7 ms above a regression line over 1-20 ms
-  for (let i = 0; i < NB; i++) { re[i] = cur[i]; im[i] = 0; }
-  for (let i = NB; i < N; i++) { re[i] = cur[N - i]; im[i] = 0; }
+  for (let i = 0; i < NB; i++) { re[i] = 10 * Math.log10(P[i] + 1e-14); im[i] = 0; }
+  for (let i = NB; i < N; i++) { re[i] = re[N - i]; im[i] = 0; }
   fft(re, im);
   {
     const q0 = Math.round(C.CPP_FIT[0] * SR), q1 = Math.round(C.CPP_FIT[1] * SR);
@@ -316,10 +318,16 @@ export function analyseFrame(frame, st) {
   // ---- pitch (YIN on 16 kHz) + octave guard
   const x16 = decimate(frame, FIR16, D16, st.x16);
   let py = yin(x16, st);
-  if (py.conf > 0 && st.guard.length >= 20) {
+  if (py.conf > C.CONF_MIN && st.guard.length >= 20) {
+    // octave guard: a jump of more than GUARD_ST from the running median is re-read at 2x / 0.5x the lag; if that
+    // fails the frame is rejected. GUARD_RESET consecutive rejections mean a new voice: the median re-learns.
     const med = median(st.guard), s = hzToSt(py.f0);
-    if (s - med > C.GUARD_ST) { const alt = yinNear(st, py.tau * 2); if (alt && alt.conf > C.CONF_MIN - 0.1) py = alt; }
-    else if (med - s > C.GUARD_ST) { const alt = yinNear(st, py.tau / 2); if (alt && alt.conf > C.CONF_MIN - 0.1) py = alt; }
+    if (Math.abs(s - med) > C.GUARD_ST) {
+      const alt = yinNear(st, s > med ? py.tau * 2 : py.tau / 2);
+      if (alt && alt.conf > C.CONF_MIN && Math.abs(hzToSt(alt.f0) - med) <= C.GUARD_ST) { py = alt; st.guardMiss = 0; }
+      else if (++st.guardMiss >= C.GUARD_RESET) { st.guard = []; st.guardMiss = 0; }
+      else py = { f0: py.f0, conf: 0, tau: py.tau };
+    } else st.guardMiss = 0;
   }
   const inRange = py.f0 >= C.F0_MIN * 0.97 && py.f0 <= C.F0_MAX * 1.03;
   out.f0 = py.conf > 0 ? py.f0 : 0;

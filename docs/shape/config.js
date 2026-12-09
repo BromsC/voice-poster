@@ -21,11 +21,14 @@ export const CONFIG = {
   HYST: 3,              // frames of hysteresis on voiced
   GUARD_ST: 9,          // octave guard: a jump of more than 9 st from the running median is checked at 2x / 0.5x lag
   GUARD_N: 120,         // running median over the last 120 voiced frames
+  GUARD_RESET: 25,      // 25 consecutive rejected frames (a new voice): the running median starts over
   ONSET_DB: 10,         // onsets / fricatives need L > floor + 10 dB
   ONSET_DELTA: 1.2,     // dB (mean over bins of rectified log-magnitude flux) above the local median
   ONSET_PAST: 25,       // median window: 250 ms back ...
   ONSET_AHEAD: 3,       // ... and 30 ms ahead (onsets are reported 30 ms late)
   ONSET_GAP: 5,         // frames between onsets (50 ms)
+  FLUX_FLOOR_DB: 3,     // flux: log spectrum clamped 3 dB above the noise floor (per bin)
+  FLOOR_DEFAULT: -80,   // live: floor assumed until the first 0.5 s has been measured (nothing is gated on before)
   FLUX_LAG: 2,          // flux against the frame 20 ms back, max-filtered over +-1 bin (SuperFlux)
   PROM_MAX: 60,         // prominence (mean dB per bin above the threshold) is clipped here; speech gives ~10-60
   VAD_HOLD: 20,         // VAD (for the syllable rate): L > floor + 10 dB, held 200 ms
@@ -62,11 +65,11 @@ export const CONFIG = {
   // PROVISIONAL: measured on the synthetic voices (tools/shape/synth.mjs). Replace with the JSON from calibrate.html.
   COHORT: {
     provisional: true,
-    cpp:   { mu: 22.61, sigma: 1.52 },
-    mfcc1: { mu: 14.25, sigma: 1.93 },
-    mfcc2: { mu: 0.51, sigma: 1.89 },
-    mfcc3: { mu: 1.28, sigma: 1.04 },
-    mfcc4: { mu: -0.56, sigma: 1.79 },
+    cpp:   { mu: 18.56, sigma: 0.84 },
+    mfcc1: { mu: 18.21, sigma: 2.99 },
+    mfcc2: { mu: -1.8, sigma: 1.4 },
+    mfcc3: { mu: 2.62, sigma: 1.16 },
+    mfcc4: { mu: -1.18, sigma: 2.27 },
   },
 
   // ---------------------------------------------------------------- form (section 3)
@@ -87,13 +90,14 @@ export const CONFIG = {
   DAMP_SETTLE: 6,       // ramps to 6 sqrt(K) during the settle
   SETTLE_S: 2,
   ACTIVE_S: 1.5,        // pitch swirl + memory act on points emitted in the last 1.5 s
-  SWIRL: 1.0,           // phi = SWIRL * (pi / 12) * delta-semitones (octave = 180 deg)
+  SWIRL: 0.3,           // phi = SWIRL * (pi / 12) * delta-semitones (spec 1.0 = octave 180 deg smears the nodal lines; 0.3 = 54 deg)
+  SWIRL_MAX_ST: 12,     // delta-semitones clamped to +-1 octave
   LAMBDA: 2,            // memory rate (1/s)
   L_LIFT: -35,          // dBFS where loudness starts to hop points (device calibration, debug panel)
-  HOP_SIGMA: 1.6,       // hop acceleration (body radii / s^2) per sqrt(Gamma - 1)
+  HOP_SIGMA: 3.0,       // hop acceleration (body radii / s^2) per sqrt(Gamma - 1)
   HOP_BIAS: 0.7,        // outward radial share of the hop
   HOP_NOISE_T: 12,      // frames per value-noise cell
-  J: 0.03,              // onset impulse (body radii / s) per unit prominence (dB)
+  J: 0.02,              // onset impulse (body radii / s) per unit prominence (dB)
   IMPULSE_WIN: 5,       // points emitted within +-50 ms of the onset
   EMIT_ONSET: 0.0025,   // seconds of voiced-equivalent emission per unit prominence (K_o / K_v)
   LIVE_EMIT_S: 17,      // live: N points per ~17 s of voiced-equivalent emission (about 20 s of speech)

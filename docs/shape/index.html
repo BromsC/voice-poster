@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Shape</title>
+<style>
+@font-face { font-family: "Charis SIL"; font-display: block; src: url(fonts/charis-sil-latin-400-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Charis SIL"; font-display: block; src: url(fonts/charis-sil-latin-ext-400-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Charis SIL"; font-display: block; src: url(fonts/charis-sil-greek-400-normal.woff2) format("woff2"); unicode-range: U+0370-03FF; }
+@font-face { font-family: "Noto Sans Symbols 2"; font-display: block; src: url(fonts/noto-sans-symbols-2-geometric-400-normal.woff2) format("woff2"); unicode-range: U+25A0-25FF; }
+:root { --paper: #F7F5F0; --ink: #1d1d1b; --mute: #8a877f; --line: #dcd8cf; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #e9e6df; color: var(--ink); font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+body { display: grid; grid-template-columns: 300px 1fr; }
+#panel { height: 100vh; overflow-y: auto; background: var(--paper); border-right: 1px solid var(--line); padding: 14px 14px 40px; }
+#panel h1 { font: 600 15px/1.2 inherit; margin: 0 0 2px; letter-spacing: .01em; }
+#panel .sub { color: var(--mute); margin: 0 0 12px; }
+section { border-top: 1px solid var(--line); padding: 10px 0 8px; }
+section h2 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); margin: 0 0 8px; font-weight: 600; }
+.row { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; flex-wrap: wrap; }
+.row > label { width: 64px; color: var(--mute); }
+button, select { font: inherit; color: inherit; background: #fff; border: 1px solid #cfcac0; padding: 5px 9px; cursor: pointer; border-radius: 0; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .4; cursor: default; }
+button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.seg { display: inline-flex; }
+.seg button { margin-left: -1px; }
+#drop { border: 1px dashed #bdb8ad; padding: 10px; text-align: center; color: var(--mute); cursor: pointer; margin-bottom: 6px; }
+#drop.over { border-color: var(--ink); color: var(--ink); }
+#prog { height: 3px; background: var(--line); margin: 4px 0 6px; }
+#prog > div { height: 100%; width: 0; background: var(--ink); }
+.status { color: var(--mute); min-height: 1.4em; }
+input[type=range] { width: 130px; }
+#stage { height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#poster { box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 28px rgba(0,0,0,.08); line-height: 0; }
+#debug table { border-collapse: collapse; width: 100%; font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; }
+#debug td { padding: 1px 3px 1px 0; vertical-align: top; white-space: nowrap; }
+#debug td.k { color: var(--mute); }
+#debug td.v { text-align: right; }
+#debug .warn { color: #b3261e; }
+#debug h3 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); margin: 10px 0 4px; font-weight: 600; }
+#glyphReport { color: var(--mute); white-space: normal; word-break: break-all; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js"></script>
+</head>
+<body>
+<aside id="panel">
+  <h1>Voice Shape</h1>
+  <p class="sub">A voice becomes a point cloud. The speaker sets the form, the moment moves it, vowels colour it.</p>
+
+  <section>
+    <h2>Live mic</h2>
+    <div class="row"><button id="liveStart">Start</button><button id="liveFreeze" disabled>Freeze</button><button id="liveClear">Clear</button></div>
+    <div class="status" id="liveStatus">Stay quiet for half a second after Start (room noise).</div>
+  </section>
+
+  <section>
+    <h2>File</h2>
+    <div id="drop">Drop a voice file or click to choose<br><small>wav · mp3 · m4a · ogg</small></div>
+    <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
+    <div id="prog"><div></div></div>
+    <div class="row"><button id="filePlay" disabled>Play</button><button id="fileStill" disabled>Render still</button></div>
+    <div class="status" id="fileStatus"></div>
+  </section>
+
+  <section>
+    <h2>Options</h2>
+    <div class="row"><label>Glyphs</label><span class="seg" data-key="glyphs"><button data-v="ipa">IPA</button><button data-v="geo">Geometric</button><button data-v="none">None</button></span></div>
+    <div class="row"><label>Colour</label><span class="seg" data-key="colour"><button data-v="triad">Vowel triad</button><button data-v="cont">Continuous</button></span></div>
+    <div class="row"><label>Density</label><input type="range" id="density" min="0.25" max="2" step="0.05"><span id="densityV"></span></div>
+    <div class="row"><label>Format</label><span class="seg" data-key="format"><button data-v="A4">A4</button><button data-v="A3">A3</button><button data-v="A2">A2</button></span></div>
+  </section>
+
+  <section>
+    <h2>Export</h2>
+    <div class="row"><button id="expPng" disabled>PNG 300 dpi</button><button id="expSvg" disabled>SVG</button></div>
+    <div class="status" id="expStatus"></div>
+  </section>
+
+  <section>
+    <div class="row"><button id="dbgToggle">Debug</button><span class="status" id="calib"></span></div>
+    <div id="debug"></div>
+  </section>
+</aside>
+<main id="stage"><div id="poster"></div></main>
+
+<script type="module">
+import { CONFIG } from './config.js';
+import { createAnalyser, analyseFrame, frameAt, frameCount, fileFloor, FP_KEYS, stToHz } from './dsp.js';
+import { createEngine, planFile, finishFile, renderStill, formParams, stillHash } from './form.js';
+import { ALL_IPA, GEO, VOWEL_TABLE, VLFRIC_LOW, VLFRIC_MID, VDFRIC, NASALS, PLOSIVES, OTHER } from './look.js';
+
+const C = CONFIG, $ = id => document.getElementById(id);
+const KEY = 'voice-shape:settings', LOG = new URLSearchParams(location.search).has('log');
+const DEFAULTS = { glyphs: 'ipa', colour: 'triad', density: 1, format: 'A3', debug: true, lLift: C.L_LIFT };
+const S = loadSettings();
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { s = {}; }
+  const o = { ...DEFAULTS };
+  if (['ipa', 'geo', 'none'].includes(s.glyphs)) o.glyphs = s.glyphs;
+  if (['triad', 'cont'].includes(s.colour)) o.colour = s.colour;
+  if (Number.isFinite(+s.density)) o.density = Math.min(2, Math.max(0.25, +s.density));
+  if (C.FORMATS[s.format]) o.format = s.format;
+  if (typeof s.debug === 'boolean') o.debug = s.debug;
+  if (Number.isFinite(+s.lLift)) o.lLift = Math.min(-5, Math.max(-70, +s.lLift));
+  return o;
+}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode */ } };
+
+// ------------------------------------------------------------------------------------------------ state
+const st = {
+  mode: null,          // 'file' | 'live'
+  E: null,             // engine shown on the poster
+  ctx: null,
+  file: null,          // { name, buffer, x, frames, floor, plan, playing, src, t0, k, ended, tEnd }
+  live: null,          // { stream, node, an, ring, len, fresh, running, measuring }
+  feat: null,          // last analysed frame (debug)
+  lastOnset: null,
+  glyphMap: {},        // unavailable glyph -> replacement
+  adv: {},             // glyph advance in em
+  mid: {},             // baseline offset that centres the glyph's ink, in em
+  fontsReady: false,
+};
+window.voiceShape = { st, S, C };
+
+function audioCtx() {
+  if (!st.ctx) st.ctx = new AudioContext({ sampleRate: C.SR, latencyHint: 'interactive' });
+  if (st.ctx.state === 'suspended') st.ctx.resume();
+  return st.ctx;
+}
+
+// ------------------------------------------------------------------------------------------------ fonts + glyph coverage
+async function checkFonts() {
+  const fam = C.FONT_STACK, all = [...new Set([...ALL_IPA, ...Object.values(GEO)])];
+  try {
+    await Promise.all([document.fonts.load(`40px "Charis SIL"`, ALL_IPA.join('')), document.fonts.load(`40px "Noto Sans Symbols 2"`, Object.values(GEO).join(''))]);
+  } catch (e) { /* offline: fall back to system fonts */ }
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  const shot = ch => { g.clearRect(0, 0, 64, 64); g.font = `40px ${fam}`; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText(ch, 8, 32);
+    const d = g.getImageData(0, 0, 64, 64).data; let h = 0; for (let i = 3; i < d.length; i += 4) h = (Math.imul(h, 31) + d[i]) | 0; return h + ':' + g.measureText(ch).width.toFixed(2); };
+  const tofu = new Set([shot(''), shot('\u{10FFFD}'), shot('￿')]);
+  const missing = all.filter(ch => tofu.has(shot(ch)));
+  // advance (box width) and ink middle (to centre each glyph vertically in its box), in em
+  g.font = `100px ${fam}`;
+  for (const ch of all) { const m = g.measureText(ch); st.adv[ch] = m.width / 100; st.mid[ch] = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 200; }
+  // replacements: the nearest covered glyph of the same list
+  const lists = [VOWEL_TABLE.map(v => v.g), ['s', ...VLFRIC_MID, ...VLFRIC_LOW], VDFRIC, NASALS, PLOSIVES, OTHER, Object.values(GEO)];
+  const miss = new Set(missing);
+  for (const list of lists) for (let i = 0; i < list.length; i++) {
+    if (!miss.has(list[i])) continue;
+    let rep = null;
+    for (let d = 1; d < list.length && !rep; d++) for (const j of [i - d, i + d]) if (j >= 0 && j < list.length && !miss.has(list[j])) { rep = list[j]; break; }
+    st.glyphMap[list[i]] = rep || '';
+  }
+  st.fontsReady = true;
+  st.glyphReport = missing.length ? `${all.length - missing.length}/${all.length} glyphs covered; dropped: ${missing.join(' ')}` : `all ${all.length} glyphs covered (Charis SIL + Noto Sans Symbols 2)`;
+}
+const glyphOf = q => { const g = S.glyphs === 'geo' ? q.geo : q.ipa; return st.glyphMap[g] ?? g; };
+
+// ------------------------------------------------------------------------------------------------ drawing
+/** Draw the poster into a 2D context of W x H pixels (preview, PNG export). Batched by colour. */
+function drawPoster(g, W, H, E, { glyphs = S.glyphs, colour = S.colour, alpha = true } = {}) {
+  g.save();
+  g.fillStyle = C.PAPER; g.fillRect(0, 0, W, H);
+  if (!E || !E.pts.length) { g.restore(); return; }
+  const em = C.EM * W, bh = C.BOX_H * em, sc = C.BODY * W, cx = W / 2, cy = H / 2, k = E.k;
+  const fadeIn = Math.round(C.FADE_IN_S / C.DT), fadeOut = Math.round(C.FADE_OUT_S / C.DT);
+  const groupsBg = new Map(), groupsFg = new Map(), fading = [];
+  for (const q of E.pts) {
+    let a = 1;
+    if (alpha && !E.still) {
+      if (k - q.born < fadeIn) a = Math.max(0.05, (k - q.born + 1) / fadeIn);
+      if (q.retire >= 0) a *= Math.max(0, 1 - (k - q.retire) / fadeOut);
+    }
+    const col = colour === 'triad' ? q.tri : q.cont;
+    const ipa = st.glyphMap[q.ipa] ?? q.ipa, gl = glyphs === 'none' ? '' : glyphOf(q);
+    const bw = ((st.adv[glyphs === 'none' ? ipa : gl] ?? 0.5) + C.BOX_PAD) * em;
+    const x = cx + q.x * sc, y = cy - q.y * sc;
+    const item = { x, y, bw, gl, col };
+    if (a < 1) { item.a = a; fading.push(item); continue; }
+    (groupsBg.get(col.bg) || groupsBg.set(col.bg, []).get(col.bg)).push(item);
+    if (gl) (groupsFg.get(col.fg) || groupsFg.set(col.fg, []).get(col.fg)).push(item);
+  }
+  for (const [bg, items] of groupsBg) { g.fillStyle = bg; for (const it of items) g.fillRect(it.x - it.bw / 2, it.y - bh / 2, it.bw, bh); }
+  g.font = `${em}px ${C.FONT_STACK}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const mid = gl => (st.mid[gl] ?? 0.25) * em;
+  for (const [fg, items] of groupsFg) { g.fillStyle = fg; for (const it of items) g.fillText(it.gl, it.x, it.y + mid(it.gl)); }
+  for (const it of fading) {
+    g.globalAlpha = it.a; g.fillStyle = it.col.bg; g.fillRect(it.x - it.bw / 2, it.y - bh / 2, it.bw, bh);
+    if (it.gl) { g.fillStyle = it.col.fg; g.fillText(it.gl, it.x, it.y + mid(it.gl)); }
+  }
+  g.restore();
+}
+
+let P5 = null, posterW = 0, posterH = 0;
+function fitPoster() {
+  const stage = $('stage'), m = 36;
+  let h = stage.clientHeight - 2 * m, w = h / Math.SQRT2;
+  if (w > stage.clientWidth - 2 * m) { w = stage.clientWidth - 2 * m; h = w * Math.SQRT2; }
+  posterW = Math.max(120, Math.floor(w)); posterH = Math.round(posterW * Math.SQRT2);
+}
+new p5(sk => {
+  sk.setup = () => { fitPoster(); sk.createCanvas(posterW, posterH); sk.pixelDensity(Math.min(2, window.devicePixelRatio || 1)); sk.frameRate(60); P5 = sk; };
+  sk.windowResized = () => { fitPoster(); sk.resizeCanvas(posterW, posterH); };
+  sk.draw = () => {
+    advance();
+    drawPoster(sk.drawingContext, posterW, posterH, st.E);
+    if (!st.E || !st.E.pts.length) {
+      const g = sk.drawingContext; g.fillStyle = '#b9b5ac'; g.font = `13px ui-sans-serif, system-ui, sans-serif`; g.textAlign = 'center';
+      g.fillText(st.file && !st.file.frames ? 'analysing…' : 'Start the mic or drop a voice file', posterW / 2, posterH / 2);
+    }
+    if (sk.frameCount % 6 === 0) updateDebug();
+  };
+}, $('poster'));
+
+// ------------------------------------------------------------------------------------------------ file mode
+function mono(buf) {
+  const n = buf.length, x = new Float32Array(n), nc = buf.numberOfChannels;
+  for (let c = 0; c < nc; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / nc; }
+  return x;
+}
+async function loadFile(file) {
+  stopLive(); stopPlayback();
+  const ctx = audioCtx();
+  $('fileStatus').textContent = `decoding ${file.name}…`;
+  let buffer;
+  try { buffer = await ctx.decodeAudioData(await file.arrayBuffer()); }
+  catch (e) { $('fileStatus').textContent = `Could not decode ${file.name}`; return; }
+  await analyseBuffer(buffer, file.name);
+}
+/** Pre-analysis in chunks (progress bar), then the plan (N, K) and the still. */
+async function analyseBuffer(buffer, name, x = null) {
+  stopPlayback();
+  x = x || mono(buffer);
+  const f = st.file = { name, buffer, x, frames: null };
+  st.mode = 'file'; st.E = null;
+  $('filePlay').disabled = $('fileStill').disabled = true;
+  const n = frameCount(x.length), floor = fileFloor(x), an = createAnalyser({ floor }), buf = new Float64Array(C.FRAME), frames = new Array(n);
+  const bar = $('prog').firstElementChild;
+  for (let k = 0; k < n; k++) {
+    frames[k] = analyseFrame(frameAt(x, k, buf), an);
+    if (k % 300 === 299) { bar.style.width = (100 * k / n).toFixed(1) + '%'; await new Promise(r => setTimeout(r, 0)); if (st.file !== f) return; }
+  }
+  bar.style.width = '100%';
+  f.frames = frames; f.floor = an.floor;
+  replan();
+  $('filePlay').disabled = $('fileStill').disabled = false;
+  $('fileStatus').textContent = `${name} · ${(x.length / C.SR).toFixed(1)} s · ${f.plan.est.voicedSec.toFixed(1)} s voiced · N ${f.plan.N}`;
+  renderFileStill();
+}
+function replan() { const f = st.file; if (f && f.frames) f.plan = planFile(f.frames, S.density); }
+function renderFileStill() {
+  const f = st.file; if (!f || !f.frames) return;
+  stopPlayback();
+  st.mode = 'file';
+  st.E = renderStill(f.frames, { plan: f.plan, density: S.density, lLift: S.lLift });
+  st.feat = f.frames[f.frames.length - 1] || null;
+}
+function play() {
+  const f = st.file; if (!f || !f.frames) return;
+  stopLive(); stopPlayback();
+  const ctx = audioCtx();
+  st.mode = 'file';
+  st.E = createEngine({ mode: 'file', N: f.plan.N, K: f.plan.K, density: S.density, lLift: S.lLift });
+  const src = ctx.createBufferSource(); src.buffer = f.buffer; src.connect(ctx.destination);
+  f.t0 = ctx.currentTime + 0.05 + (ctx.outputLatency || 0); src.start(ctx.currentTime + 0.05);
+  f.src = src; f.playing = true; f.k = 0; f.ended = false; f.settleT0 = null;
+  $('filePlay').textContent = 'Stop';
+}
+function stopPlayback() {
+  const f = st.file;
+  if (f && f.src) { try { f.src.stop(); } catch (e) { /* already stopped */ } f.src.disconnect(); f.src = null; }
+  if (f) f.playing = false;
+  $('filePlay').textContent = 'Play';
+}
+/** Called every draw: step the sim up to the audio clock (once per analysis frame), then the settle in real time. */
+function advance() {
+  const f = st.file;
+  if (st.mode === 'file' && f && f.playing && st.E) {
+    const E = st.E, now = st.ctx.currentTime, target = Math.floor((now - f.t0) * 100);
+    while (f.k < f.frames.length && f.k <= target) { E.step(f.frames[f.k]); st.feat = f.frames[f.k]; if (st.feat.onset) st.lastOnset = st.feat.onset; f.k++; }
+    if (f.k >= f.frames.length && !f.ended) { f.ended = true; finishFile(E); f.settleT0 = now; f.settleK = 0; }
+    if (f.ended) {
+      const sk = Math.floor((now - f.settleT0) * 100);
+      while (!E.still && f.settleK <= sk) { E.step(null); f.settleK++; }
+      if (E.still) { f.playing = false; $('filePlay').textContent = 'Play'; }
+    }
+  }
+  if (st.mode === 'live' && st.E && st.E.settling) {
+    const E = st.E, sk = Math.floor((performance.now() - st.settleT0) / 10);
+    while (!E.still && st.settleK <= sk) { E.step(null); st.settleK++; }
+    if (E.still) $('liveStatus').textContent = 'Still. Export it, or Start for a new one.';
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ live mode
+async function startLive() {
+  if (st.live && st.live.running) { stopLive(); return; }
+  stopPlayback();
+  const ctx = audioCtx();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }); }
+  catch (e) { $('liveStatus').textContent = 'No microphone (' + e.name + ').'; return; }
+  try { await ctx.audioWorklet.addModule('frames-worklet.js'); } catch (e) { /* already added */ }
+  let srcNode;
+  try { srcNode = ctx.createMediaStreamSource(stream); }
+  catch (e) { $('liveStatus').textContent = 'This browser cannot resample the mic to 48 kHz (' + e.message + ').'; stream.getTracks().forEach(t => t.stop()); return; }
+  const node = new AudioWorkletNode(ctx, 'voice-shape-frames', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  srcNode.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  const fresh = !st.live || st.mode !== 'live' || !st.E || st.E.settling || st.E.still;
+  if (fresh) {
+    st.live = { an: createAnalyser({ floor: null }), ring: new Float32Array(C.FRAME + 16384), len: C.FRAME, fresh: 0, log: LOG ? [] : null };
+    st.E = createEngine({ mode: 'live', density: S.density, lLift: S.lLift });
+  }
+  Object.assign(st.live, { stream, srcNode, node, mute, running: true });
+  st.mode = 'live';
+  node.port.onmessage = e => onSamples(e.data);
+  $('liveStart').textContent = 'Stop'; $('liveFreeze').disabled = false;
+  $('liveStatus').textContent = st.live.an.floor == null ? 'Measuring room noise… stay quiet' : 'Listening';
+}
+function onSamples(block) {
+  const L = st.live; if (!L || !L.running) return;
+  for (let i = 0; i < block.length; i++) {
+    if (L.len === L.ring.length) { L.ring.copyWithin(0, L.len - C.FRAME, L.len); L.len = C.FRAME; }
+    L.ring[L.len++] = block[i];
+    if (++L.fresh === C.HOP) {
+      L.fresh = 0;
+      const feat = analyseFrame(L.ring.subarray(L.len - C.FRAME, L.len), L.an);
+      st.feat = feat; if (feat.onset) st.lastOnset = feat.onset;
+      if (L.log) { L.log.push(feat); if (L.log.length > 60000) L.log = null; }
+      if (L.an.floor == null) continue;
+      if (L.floorShown !== true) { L.floorShown = true; $('liveStatus').textContent = `Listening · room ${L.an.floor.toFixed(0)} dBFS`; }
+      const E = st.E;
+      if (E.settling || E.still) continue;     // the settle runs on the wall clock (advance)
+      E.step(feat);
+    }
+  }
+}
+function stopLive() {
+  const L = st.live; if (!L || !L.running) return;
+  L.running = false;
+  try { L.srcNode.disconnect(); L.node.disconnect(); L.mute.disconnect(); } catch (e) { /* ok */ }
+  L.stream.getTracks().forEach(t => t.stop());
+  $('liveStart').textContent = 'Start';
+  if (!(st.E && (st.E.settling || st.E.still))) $('liveStatus').textContent = 'Stopped. Start resumes.';
+}
+function freezeLive() {
+  if (st.mode !== 'live' || !st.E || st.E.settling || st.E.still) return;
+  st.E.freeze(); st.settleT0 = performance.now(); st.settleK = 0;
+  $('liveStatus').textContent = 'Freezing into the still…'; $('liveFreeze').disabled = true;
+}
+function clearLive() {
+  stopLive();
+  st.live = null; st.E = null; st.mode = null; st.feat = null;
+  $('liveFreeze').disabled = true; $('liveStatus').textContent = 'Cleared.';
+}
+
+// ------------------------------------------------------------------------------------------------ UI wiring
+function syncUI() {
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', S[seg.dataset.key] === b.dataset.v)));
+  $('density').value = S.density; $('densityV').textContent = (+S.density).toFixed(2);
+  $('dbgToggle').classList.toggle('on', S.debug); $('debug').style.display = S.debug ? '' : 'none';
+}
+document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S[seg.dataset.key] = b.dataset.v; save(); syncUI();
+}));
+$('density').addEventListener('input', e => { S.density = +e.target.value; $('densityV').textContent = S.density.toFixed(2); });
+$('density').addEventListener('change', () => {
+  save();
+  if (st.mode === 'file' && st.file && st.file.frames) { replan(); if (!st.file.playing) renderFileStill(); }
+  else if (st.mode === 'live' && st.E) { st.E.density = S.density; }
+});
+$('dbgToggle').addEventListener('click', () => { S.debug = !S.debug; save(); syncUI(); });
+$('liveStart').addEventListener('click', startLive);
+$('liveFreeze').addEventListener('click', freezeLive);
+$('liveClear').addEventListener('click', clearLive);
+$('filePlay').addEventListener('click', () => (st.file && st.file.playing ? (stopPlayback(), renderFileStill()) : play()));
+$('fileStill').addEventListener('click', renderFileStill);
+const drop = $('drop');
+drop.addEventListener('click', () => $('fileIn').click());
+$('fileIn').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
+for (const el of [drop, $('stage')]) {
+  el.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  el.addEventListener('dragleave', () => drop.classList.remove('over'));
+  el.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+}
+
+// ------------------------------------------------------------------------------------------------ debug panel
+const fmt = (v, d = 1) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(d));
+function updateDebug() {
+  if (!S.debug) return;
+  const f = st.feat, E = st.E;
+  $('calib').innerHTML = C.COHORT.provisional ? '<span class="warn">uncalibrated</span> (cohort from synthetic voices)' : 'calibrated';
+  let h = '<h3>Now</h3><table>';
+  if (f) {
+    const gam = 10 ** ((f.L - S.lLift) / 20);
+    h += `<tr><td class="k">L</td><td class="v">${fmt(f.L)} dBFS</td><td class="k">floor ${fmt(f.floor)}</td></tr>`;
+    h += `<tr><td class="k">Γ</td><td class="v">${fmt(gam, 2)}</td><td class="k">hop ${gam > 1 ? fmt(Math.sqrt(gam - 1), 2) : 'none'}</td></tr>`;
+    h += `<tr><td class="k">F0</td><td class="v">${f.f0 ? fmt(f.f0) + ' Hz' : '–'}</td><td class="k">${f.f0 ? fmt(f.st) + ' st · conf ' + fmt(f.conf, 2) : ''}</td></tr>`;
+    h += `<tr><td class="k">voiced</td><td class="v">${f.voiced ? 'yes' : 'no'}</td><td class="k">swirl ${E ? fmt(E.phi * 180 / Math.PI, 0) + '°' : ''}</td></tr>`;
+    const o = st.lastOnset;
+    h += `<tr><td class="k">onset</td><td class="v">${o && f.k - o.frame < 30 ? '●' : '·'}</td><td class="k">${o ? 'prom ' + fmt(o.prom) : ''}</td></tr>`;
+    h += `<tr><td class="k">F1–F4</td><td class="v" colspan="2">${f.F.map(v => (v ? v.toFixed(0) : '–')).join(' ')}</td></tr>`;
+    h += `<tr><td class="k">flat</td><td class="v">${fmt(f.flat, 3)}</td><td class="k">cent ${fmt(f.cent, 0)} Hz</td></tr>`;
+    h += `<tr><td class="k">class</td><td class="v">${f.cls}</td><td class="k"></td></tr>`;
+  } else h += '<tr><td class="k">no input</td></tr>';
+  h += '</table>';
+  if (E) {
+    const p = E.form, est = E.est;
+    const vs = est ? est.voicedSec : 0;
+    h += `<h3>Fingerprint · ${fmt(vs)} s voiced · ${E.still ? 'still' : est && !est.provisional ? 'settled' : 'provisional'}</h3><table>`;
+    h += '<tr><td class="k">feature</td><td class="v">raw</td><td class="v">u</td><td class="k">→ sets</td></tr>';
+    const raw = est ? est.raw : {};
+    const row = (key, rv, unit, sets) => `<tr><td class="k">${key}</td><td class="v">${rv}${unit}</td><td class="v">${fmt(E.F[key], 2)}</td><td class="k">${sets}</td></tr>`;
+    h += row('f0', fmt(raw.f0, 0), ' Hz', `aspect ${fmt(p.aspect, 2)}`);
+    h += row('f0iqr', fmt(raw.f0iqr), ' st', `w2 ${fmt(p.w2, 2)}`);
+    h += row('dF', fmt(raw.dF, 0), ' Hz', `m ${fmt(p.m, 2)}`);
+    h += row('tilt', fmt(raw.tilt), ' dB', `n1 ${fmt(p.n1, 2)}`);
+    h += row('cpp', fmt(raw.cpp), ' dB', `n2 ${fmt(p.n2, 2)}`);
+    for (let i = 1; i <= 4; i++) h += row('mfcc' + i, fmt(raw['mfcc' + i]), '', `wobble k${i} ${fmt(p.wob[i - 1], 2)}`);
+    h += row('cent', fmt(raw.cent), ' Bark', `μ ${fmt(p.mu, 2)}`);
+    h += row('rate', fmt(raw.rate, 2), ' /s', `N ${E.N}`);
+    h += '</table>';
+    h += `<div class="status">${E.pts.length} points · emitted ${E.emitted}${E.mode === 'file' ? ' / ' + E.N : ''}</div>`;
+  }
+  h += `<h3>Device</h3><div class="row"><label>L lift</label><input type="range" id="lLift" min="-70" max="-5" step="1" value="${S.lLift}"><span>${S.lLift} dBFS</span></div>`;
+  h += `<div class="status">Γ = 10^((L − L lift)/20); points hop above Γ = 1</div>`;
+  h += `<h3>Glyphs</h3><div id="glyphReport">${st.glyphReport || 'checking fonts…'}</div>`;
+  const dbg = $('debug');
+  if (document.activeElement && document.activeElement.id === 'lLift') return;   // don't rebuild under the slider
+  dbg.innerHTML = h;
+  $('lLift').addEventListener('input', e => { S.lLift = +e.target.value; e.target.nextElementSibling.textContent = S.lLift + ' dBFS'; if (st.E) st.E.lLift = S.lLift; });
+  $('lLift').addEventListener('change', () => { save(); if (st.mode === 'file' && st.file && st.file.frames && !st.file.playing) renderFileStill(); });
+}
+
+syncUI();
+checkFonts();
+// test / tooling hooks (render.js, parity test)
+Object.assign(window.voiceShape, {
+  analyseSamples: (x, name = 'samples') => {
+    x = x instanceof Float32Array ? x : Float32Array.from(x);
+    const b = new AudioBuffer({ length: x.length, sampleRate: C.SR, numberOfChannels: 1 }); b.copyToChannel(x, 0);
+    return analyseBuffer(b, name, x);
+  },
+  stillHash: () => (st.E ? stillHash(st.E) : null),
+  drawPoster, startLive, stopLive, freezeLive, play, renderFileStill,
+});
+</script>
+</body>
+</html>

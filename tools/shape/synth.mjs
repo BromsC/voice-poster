@@ -7,6 +7,7 @@
 // Seeded PRNG here is fine: the no-Math.random rule covers docs/shape/ only.
 
 export const SR = 48000;
+const FRIC_DB = 12;   // fricatives sit 12 dB below the vowels (bursts follow their own amplitude)
 
 export function mulberry32(a) {
   return function () {
@@ -50,7 +51,7 @@ function resCoef(f, bw) {
 export function render(spk, segs, { seed = 1, level = -25, noiseDb = -80, f0Contour = null, ripple = 0 } = {}) {
   const r = mulberry32(seed * 7919 + 17);
   let total = 0; for (const s of segs) total += s.dur;
-  const n = Math.round(total * SR), y = new Float32Array(n), vmask = new Uint8Array(n);
+  const n = Math.round(total * SR), y = new Float32Array(n), yn = new Float32Array(n), vmask = new Uint8Array(n), nmask = new Uint8Array(n);
   // per-sample segment lookup
   const bounds = []; { let t = 0; for (const s of segs) { bounds.push(Math.round(t * SR)); t += s.dur; } }
   // smoothed parameters
@@ -96,18 +97,18 @@ export function render(spk, segs, { seed = 1, level = -25, noiseDb = -80, f0Cont
     const rad = x - radX; radX = x;
     // fricative / burst noise branch
     const nv = ncoef[0] * (2 * r() - 1) + ncoef[1] * nres.y1 + ncoef[2] * nres.y2; nres.y2 = nres.y1; nres.y1 = nv;
-    let out = rad + nv * an * 0.25;
-    if (ripple) out *= 10 ** (ripple / 20 * Math.sin(2 * Math.PI * 3 * i / SR));
-    y[i] = out;
-    if (s.av > 0.3 && (s.kind === 'vowel' || s.kind === 'nasal' || s.kind === 'approx')) vmask[i] = 1;
+    const rip = ripple ? 10 ** (ripple / 20 * Math.sin(2 * Math.PI * 3 * i / SR)) : 1;
+    y[i] = rad * rip; yn[i] = nv * an;
+    if (s.av > 0.3 && (s.kind === 'vowel' || s.kind === 'nasal' || s.kind === 'approx') && i - bounds[si] > 0.03 * SR) vmask[i] = 1;
+    if (s.kind === 'fric' && (s.an || 0) >= 0.5 && i - bounds[si] > 0.02 * SR) nmask[i] = 1;
   }
-  // level: RMS over voiced samples -> target dBFS; then the noise floor
-  let e = 0, c = 0; for (let i = 0; i < n; i++) if (vmask[i]) { e += y[i] * y[i]; c++; }
-  if (!c) { for (let i = 0; i < n; i++) { e += y[i] * y[i]; } c = n; }
-  const gain = 10 ** (level / 20) / Math.sqrt(e / c || 1e-20);
+  // level: voice branch RMS over vowel samples -> target dBFS; fricative noise RMS -> target - FRIC_DB; noise floor
+  const rms = (a, m) => { let e = 0, c = 0; for (let i = 0; i < n; i++) if (!m || m[i]) { e += a[i] * a[i]; c++; } return Math.sqrt(e / (c || 1)) || 1e-10; };
+  const gv = 10 ** (level / 20) / rms(y, vmask.some(v => v) ? vmask : null);
+  const gn = 10 ** ((level - FRIC_DB) / 20) / (nmask.some(v => v) ? rms(yn, nmask) : rms(yn, null) * 4);
   const nf = 10 ** (noiseDb / 20) * Math.sqrt(3);
   const rn = mulberry32(seed * 31 + 5);
-  for (let i = 0; i < n; i++) y[i] = y[i] * gain + nf * (2 * rn() - 1);
+  for (let i = 0; i < n; i++) y[i] = y[i] * gv + yn[i] * gn + nf * (2 * rn() - 1);
   return y;
 }
 
@@ -133,7 +134,7 @@ export function take(spk, { seed = 1, dur = 20, level = -25, rate = 4.5, lead = 
         if (cd.kind === 'plos') {
           const cl = 0.04 + 0.04 * r(), bu = 0.012, asp = cd.voiced ? 0.008 : 0.035;
           segs.push({ kind: 'closure', dur: cl, F: VF, av: cd.voiced ? 0.0 : 0 });
-          segs.push({ kind: 'burst', dur: bu, F: VF, an: 1.4 * stress, fc: cd.fc / spk.vtl, bw: cd.bw / spk.vtl, av: 0 });
+          segs.push({ kind: 'burst', dur: bu, F: VF, an: 0.6 * stress, fc: cd.fc / spk.vtl, bw: cd.bw / spk.vtl, av: 0 });
           segs.push({ kind: 'asp', dur: asp, F: VF, asp: 1.2 * stress, av: cd.voiced ? 0.5 * stress : 0, accent });
           used = cl + bu + asp;
         } else if (cd.kind === 'fric') {

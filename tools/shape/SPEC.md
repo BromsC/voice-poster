@@ -316,3 +316,21 @@ Every change from sections 0–9, with the reason. Constants are in `docs/shape/
 | CPP | — | cepstrum of the dB power spectrum, regression over 1–20 ms quefrency | |
 | fingerprint | Welford | exponentially weighted Welford/histograms; in live mode forgetting is per contributing frame (60 s of speech), so silence doesn't erase the speaker; n for the prior blend is per feature (voiced frames; frames with 4 formants for dF; VAD frames for rate) | |
 | COHORT | provisional | μ/σ of the per-take means of 6 synthetic speakers × 3 takes | until calibrate.html is run on real recordings |
+| Chladni secondary mode | w2·w_{a+1,a+2} | w2·[(1 − fr)·w_{a+1,a+2} + fr·w_{a+2,a+3}] | the spec's secondary term jumps when ⌊μ⌋ changes; lerping it like the primary keeps μ continuous |
+| homes | at most every 100 ms | rebuilt every 10 frames, and only if some u moved > 0.002 (`HOME_EPS`) | saves work once the fingerprint has settled |
+| memory | m ← m + λ((x − h) − m)dt, target = Rot(φ)(h) + m | m kept in polar form (angle offset + radius offset vs the home); while active target = Rot(φ)·h (no + m); after that target = h turned by m_angle at radius ‖h‖ + m_radius | with + m inside the active target, m chases its own output and drifts; a vector m stores the chord of a rotation, so stills of pitch-moved points shrank toward the centre |
+| swirl | φ = SWIRL·(π/12)·Δst | SWIRL = 0.3, Δst clamped to ±12 st, φ held on unvoiced frames | 1.0 smeared the nodal lines and halved the speaker separation (SW ratio 0.52 → 0.38) |
+| hop | σ0, value noise, radial bias | σ0 = 3.0, bias 0.7 × σ0 outward, noise changes every 120 ms (`HOP_NOISE_T` = 12 frames), integer hash (no RNG) | values unspecified; chosen so −10 dBFS scatters clearly and −45 dBFS stays crisp |
+| onset impulse | Δv = J·prom·unit(x) | J = 0.02; points born up to 50 ms after the onset get it too | J unspecified; prominence runs to 60 |
+| emission | K_v·voiced + K_o·prom | K_o/K_v = 0.0025 s per unit prominence; file: K = N / (total weight); live: K = N / 17 s | ≈ N points per 20 s of speech with pauses |
+| live reuse | slot i mod N reused | indices keep counting (home(i)); points beyond the last N retire and fade out over 1 s; new points fade in over 150 ms | N follows the live fingerprint, so i mod N would jump slots whenever N changes; any window of N consecutive golden-angle / radical-inverse indices is evenly spread |
+| file still | fingerprint at the end of the file | + exactly N points: after the last frame the remaining fraction of a point is emitted with the last frame's sound | float rounding of K |
+| live settle | Freeze → settle | the settle runs on the wall clock (100 steps/s), also when the mic is stopped | |
+| HUE_ROT | art direction | −0.70 rad (≈ −40°): /i/ pink #ff7a8f, /a/ blue #70b7c9, /u/ gold #cca700 | three highlighter colours, glyph colours pass 4.5:1 |
+| triad chroma | anchor colour | anchor hue, chroma from the frame's flatness | fricatives stay muted in triad mode too |
+| glyph colour | move L until ≥ 4.5 | steps of 0.02 L; contrast measured on the 8-bit sRGB values that are drawn | |
+| other-voiced glyph | (i·φ + fingerprint) | OTHER[frac(i·0.618… + u_f0 + u_dF)·28] | |
+| voiceless fricative bins | by centroid bin | 3–6 kHz: 3 equal bins → ʃ ɕ ç; < 3 kHz: 8 Bark bins over 600 Hz–3 kHz (ħ χ x h ɸ f θ ɬ) | |
+| plosive glyph | low/mid/high burst centroid | < 1.8 kHz p b; < 2.6 q ɢ; < 3.5 k g; < 4.3 ʈ ɖ; < 5.5 t d; else c ɟ; voicing from the following frames | |
+| tofu | drop missing glyphs | a missing glyph is replaced by the nearest covered glyph of the same list (and reported in the debug panel) | keeps every class drawable; with the bundled fonts all 105 glyphs are covered |
+| box | advance + padding, 1.45 em | width = (advance + 0.28) em; each glyph centred on its own ink box; None mode uses the IPA glyph's box | |
