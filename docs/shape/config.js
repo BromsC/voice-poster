@@ -37,6 +37,8 @@ export const CONFIG = {
   MEL_BANDS: 26, MEL_LO: 50, MEL_HI: 8000,
   CPP_Q: [0.002, 1 / 60],   // peak search (2-16.7 ms)
   CPP_FIT: [0.001, 0.020],  // regression line
+  SPEC_RANGE_DB: 30,       // fingerprint centroid / MFCC / CPP: spectrum clamped 30 dB below the frame's peak
+  CPP_FMAX: 12000,          // cepstrum of the dB spectrum below 12 kHz (2 x 512 bins: power of two)
   FLAT_MIN: 0.1,        // voiceless fricative: unvoiced, flatness > 0.1 (full-band Wiener entropy: synthetic /ʃ/ reads 0.13)
   VFRIC_HF: 0.25,       // voiced fricative: share of energy above 3 kHz
   NASAL_CENT: 1000,     // nasal: centroid < 1 kHz ...
@@ -58,18 +60,18 @@ export const CONFIG = {
     f0iqr: [1, 8],      // st
     dF: [875, 1350],    // Hz, formant dispersion (F4 - F1) / 3
     tilt: [-30, -5],    // dB, alpha ratio
-    cent: [8, 15],      // Bark
+    cent: [4.5, 10.5],  // Bark, centroid of the top 30 dB of voiced frames (spec 8-15: see SPEC.md section 10)
     rate: [2, 7],       // onsets per second of VAD time
   },
   // cohort features: u = 0.5 (1 + tanh(z / 2)), z = (x - mu) / sigma.
   // PROVISIONAL: measured on the synthetic voices (tools/shape/synth.mjs). Replace with the JSON from calibrate.html.
   COHORT: {
     provisional: true,
-    cpp:   { mu: 18.56, sigma: 0.84 },
-    mfcc1: { mu: 18.21, sigma: 2.99 },
-    mfcc2: { mu: -1.8, sigma: 1.4 },
-    mfcc3: { mu: 2.62, sigma: 1.16 },
-    mfcc4: { mu: -1.18, sigma: 2.27 },
+    cpp:   { mu: 19.12, sigma: 1.98 },
+    mfcc1: { mu: 7.95, sigma: 1.13 },
+    mfcc2: { mu: 2.7, sigma: 1.32 },
+    mfcc3: { mu: 0.91, sigma: 0.98 },
+    mfcc4: { mu: -0.29, sigma: 1.04 },
   },
 
   // ---------------------------------------------------------------- form (section 3)
