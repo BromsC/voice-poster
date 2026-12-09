@@ -61,6 +61,7 @@
       <h1>Voice → Poster</h1>
       <select id="verSel" title="Earlier versions, to compare">
         <option value="index.html">Current</option>
+        <option value="v13-outline.html">v13 outline</option>
         <option value="v12-grid.html">v12 grid</option>
         <option value="v11-chladni.html">v11 chladni</option>
         <option value="v10-captions.html">v10 captions</option>
@@ -427,14 +428,6 @@
         <input type="range" data-p="gridCols" min="8" max="120" step="1" value="48">
         <label>Gap between cells <span class="val"></span></label>
         <input type="range" data-p="gridGap" min="0" max="0.5" step="0.01" value="0.12">
-        <label class="inline"><input type="checkbox" data-p="imgReveal"> Reveal an image near the marks</label>
-        <div id="revealOnly" style="display:none">
-          <div class="row"><button id="btnRevealImg">Choose image…</button><button id="btnRevealClear">Remove</button></div>
-          <input id="revealFile" type="file" accept="image/*" hidden>
-          <p class="sub" id="revealName" style="margin:4px 0 0">No image yet.</p>
-          <label>Reveal distance (grid cells around a mark) <span class="val"></span></label>
-          <input type="range" data-p="revealDist" min="0" max="8" step="0.5" value="2">
-        </div>
       </div>
       <div id="sizeOnly">
       <label>Symbol size <span class="val"></span></label>
@@ -476,6 +469,16 @@
         <label>Dither (soft borders between the colours) <span class="val"></span></label>
         <input type="range" data-p="threeDither" min="0" max="1" step="0.01" value="0.35">
         <label class="inline"><input type="checkbox" data-p="colorKey" checked> Show colour key on the poster</label>
+        <label class="inline"><input type="checkbox" data-p="threeBox"> As highlights — box in the colour, symbol in its complement</label>
+      </div>
+      <div id="gradAny" style="display:none">
+        <label class="inline"><input type="checkbox" data-p="gradBox"> Gradient highlights — each box is a 2-point gradient: its moment → the voice a little later</label>
+        <div id="gradOnly" style="display:none">
+          <label>Gradient span (seconds later in the voice) <span class="val"></span></label>
+          <input type="range" data-p="gradSpan" min="0.1" max="4" step="0.05" value="0.8">
+          <label>Gradient direction (° — 0 left → right, 90 top → bottom) <span class="val"></span></label>
+          <input type="range" data-p="gradAngle" min="0" max="360" step="5" value="90">
+        </div>
       </div>
       <div id="soundOnly">
       <label>Colour strength <span class="val"></span></label>
@@ -485,6 +488,24 @@
       </div>
       <label class="inline"><input type="checkbox" data-p="ipaLine"> Show IPA line on the poster</label>
       <p class="sub" style="margin:8px 0 0">Words come from the Transcript field (filled when recording in Chrome, or type / paste it). Place hues: lips red · teeth / ridge yellow · palate cyan · velum blue · throat magenta. Plosive = burst after a closure · fricative = noise (its pitch → place: s ʃ ç x …) · nasal = voiced low hum · tap = short dip · trill = flutter · approximant / lateral = vowel-like voice (F2 → place)</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Outline</legend>
+      <label class="inline"><input type="checkbox" data-p="outline"> Outline — a smooth line around the shape, traced when the voice has finished</label>
+      <div id="outlineOnly" style="display:none">
+        <label>Line width <span class="val"></span></label>
+        <input type="range" data-p="outlineWidth" min="0.5" max="15" step="0.1" value="4">
+        <label>Distance from the shape <span class="val"></span></label>
+        <input type="range" data-p="outlineGap" min="0" max="60" step="0.5" value="10">
+        <label>Smoothness (every outer point ← → soft hull) <span class="val"></span></label>
+        <input type="range" data-p="outlineSmooth" min="0" max="1" step="0.01" value="0.45">
+        <label>Ignore stray grain (small islands, lone dots) <span class="val"></span></label>
+        <input type="range" data-p="outlineStray" min="0" max="1" step="0.01" value="0.35">
+        <label>Trace time after the voice ends (s, 0 = at once) <span class="val"></span></label>
+        <input type="range" data-p="outlineDraw" min="0" max="5" step="0.1" value="1.6">
+        <div class="swatches"><label>line colour<input type="color" data-p="outlineColor" value="#ffffff"></label></div>
+      </div>
     </fieldset>
 
     <fieldset>
@@ -600,7 +621,7 @@ const P = {
   shTurns: 1.6, shExpand: 3, shOpen: 0.3, shTravel: 0.8, shTilt: 35, shRot: 0, shLight: 0.85, shAO: 1, shRibs: 0.35,
   fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
   marks: 'dots', ipaSize: 14, ipaDensity: 1, ipaWeight: '600', colorMode: 'mono', colorChroma: 1, ipaLine: false,
-  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5, ipaGrid: false, gridCols: 48, gridGap: 0.12, symSet: '', symPick: 'sound', imgReveal: false, revealDist: 2,
+  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5, ipaGrid: false, gridCols: 48, gridGap: 0.12, symSet: '', symPick: 'sound',
   threeBy: 'pitch', col1: '#0078bf', col2: '#ff48b0', col3: '#ffd400', threeDither: 0.35, colorKey: true,
   captions: 'line', capPos: 'bottom', capSize: 30,
   autoplay: true, loop: false, speed: 1, glow: 0.6, trail: 0, pulse: 0.4, zoom: 0, liveSpec: true,
@@ -2030,19 +2051,6 @@ function customSyms() {
   _cs = { src, list }; return list;
 }
 const customFor = (cs, s) => { const i = IPA_INFO[s]; return cs[clamp(Math.floor((i.m + i.pl / 11) * cs.length / 8), 0, cs.length - 1)]; };
-// Image reveal (Marks › Grid): an uploaded image, kept in its own IndexedDB database (not the voice library) so it is
-// there after a reload; full resolution, so PNG exports stay sharp.
-let revealImg = null, revealSeq = 0, _rv = null;
-const imgStore = {
-  db() { return new Promise((res, rej) => { const r = indexedDB.open('voice-poster-image', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
-  async op(mode, fn) { const db = await this.db();
-    return new Promise((res, rej) => { const tx = db.transaction('img', mode), rq = fn(tx.objectStore('img'));
-      tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); }); },
-  get() { return this.op('readonly', st => st.get('reveal')); },
-  put(v) { return this.op('readwrite', st => st.put(v, 'reveal')); },
-  clear() { return this.op('readwrite', st => st.delete('reveal')); },
-};
 // each place of articulation has its own hue (lips red → teeth/ridge yellow → palate cyan → velum blue → throat magenta);
 // manner and voicing nudge the lightness
 const PLACE_HUE = [35, 55, 75, 95, 130, 165, 200, 245, 285, 320, 350], MANNER_DL = [-8, -4, 0, 2, 6, 4, 8, 6];
@@ -2113,7 +2121,8 @@ function transcriptWords(F, text) {
 const transcriptOf = v => v ? (v.transcript || v.keyword || '') : '';
 const markKey = () => { const v = activeVoices()[0];
   return [P.marks, P.colorMode, P.ipaSize, P.ipaDensity, P.colorChroma, P.ipaWeight, P.font, P.ipaSpread, P.colorSymbol, P.wordMix, transcriptOf(v),
-    P.threeBy, P.col1, P.col2, P.col3, P.threeDither, P.ipaGrid, P.gridCols, P.gridGap, P.symSet, P.symPick, P.imgReveal, P.revealDist, revealImg ? revealImg.id : 0].join('|'); };
+    P.threeBy, P.col1, P.col2, P.col3, P.threeDither, P.ipaGrid, P.gridCols, P.gridGap, P.symSet, P.symPick,
+    P.threeBox, P.gradBox, P.gradSpan, P.gradAngle].join('|'); };
 const hashK = (k, L, salt = 0) => (Math.imul((k >> 2) ^ Math.imul(L + 1 + salt * 7919, 0x9e3779b9), 2654435761 + salt * 2) >>> 0) / 4294967296;
 // ---- 3 colours: every frame gets a value 0..1 from pitch or loudness, ranked within the recording (so all three
 // colours are used); a mark takes colour 1 / 2 / 3 by thirds, with a dithered border (each grain stays one pure ink)
@@ -2137,6 +2146,50 @@ function threeVal(F) {
 }
 const threeCols = () => [P.col1, P.col2, P.col3];
 const threeIdx = (v, h) => clamp(Math.floor(3 * (v + (h - 0.5) * P.threeDither)), 0, 2);
+// ---- highlight boxes: in Highlight mode, or 3 colours "as highlights" (box in the theme colour, the symbol in its
+// complement: opposite hue in CIELAB, lightness flipped so it reads on the box). Gradient highlights: every box is a
+// 2-point gradient from its own moment's colour to the colour of the voice Gradient-span seconds later (before, at the
+// very end); with 3 colours it runs into the colour of the next moment — or, when that is the same, into the
+// neighbouring colour the melody / loudness is heading for.
+const boxMode = () => P.colorMode === 'highlight' || (P.colorMode === 'three' && P.threeBox);
+const _hexLab = new Map(), _letter3 = new Map();
+function hexLab(hex) {
+  let r = _hexLab.get(hex); if (r) return r;
+  const n = parseInt(String(hex).slice(1, 7), 16) || 0;
+  const [R, G, B] = [n >> 16, (n >> 8) & 255, n & 255].map(c => { c /= 255; return c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92; });
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const X = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), Y = f(R * 0.2126 + G * 0.7152 + B * 0.0722), Z = f((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+  r = [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]; _hexLab.set(hex, r); return r;
+}
+function threeLetter(hex) {
+  let c = _letter3.get(hex); if (c) return c;
+  const [L, a, b] = hexLab(hex), q = labRgb(L > 58 ? Math.max(6, L - 56) : Math.min(97, L + 54), -a, -b);
+  c = `rgb(${q[0]},${q[1]},${q[2]})`; _letter3.set(hex, c); return c;
+}
+// [box colour, gradient end (or null), letter colour] of one mark at frame fi (symbol s, dither h3)
+function boxColors(F, gp, fi, s, h3) {
+  const N = F.N, ph = phonetics(F), dF = Math.max(1, Math.round(P.gradSpan * FPS));
+  const later = () => fi + dF < N ? ph.near[fi + dF] : ph.near[Math.max(0, fi - dF)];
+  if (P.colorMode === 'three') {
+    const tv = threeVal(F), cols = threeCols(), i1 = threeIdx(tv[fi], h3), A = cols[i1]; let Bc = null;
+    if (P.gradBox) { const f2 = later(); let i2 = threeIdx(tv[f2], h3);
+      if (i2 === i1) i2 = tv[f2] >= tv[fi] ? (i1 < 2 ? i1 + 1 : 1) : (i1 > 0 ? i1 - 1 : 1);
+      Bc = cols[i2]; }
+    return [A, Bc, threeLetter(A)];
+  }
+  const cc = symColors(F, gp, fi, s);
+  if (!P.gradBox) return [cc.box, null, cc.letter];
+  const f2 = later(); return [cc.box, symColors(F, gp, f2, ph.sym[f2]).box, cc.letter];
+}
+// fill the rectangle x0,y0 – x1,y1 with colour A, or a linear gradient A → Bc along Gradient direction
+function paintBox(ctx, x0, y0, x1, y1, A, Bc) {
+  if (Bc && Bc !== A) {
+    const an = P.gradAngle * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const e = Math.abs((x1 - x0) / 2 * dx) + Math.abs((y1 - y0) / 2 * dy), g = ctx.createLinearGradient(cx - dx * e, cy - dy * e, cx + dx * e, cy + dy * e);
+    g.addColorStop(0, A); g.addColorStop(1, Bc); ctx.fillStyle = g;
+  } else ctx.fillStyle = A;
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+}
 // colour, IPA symbols and transcript words (plain mono dots without words stay in drawDots)
 function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
   const v = activeVoices()[0]; if (!v) return;
@@ -2155,51 +2208,34 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
   const wid = {}; const wOf = c => wid[c] ?? (wid[c] = ctx.measureText(c).width);
   const B = ctx.getTransform();                                          // keep the canvas' own transform (pixel density, camera)
   // one mark as text: a symbol or a word, mono / sound colour / highlight box + complementary letter
-  const tv = cm === 'three' ? threeVal(F) : null, tcols = threeCols();
+  const tv = cm === 'three' ? threeVal(F) : null, tcols = threeCols(), isBox = boxMode();
   // a grid box in device pixels (crisp edges; neighbouring boxes line up exactly), else in the mark's own transform
-  const gridBox = (x, y, w, h) => {
-    if (B.b || B.c) { ctx.fillRect(-w / 2, -h / 2, w, h); return; }
+  const gridBox = (x, y, w, h, A, Bc) => {
+    if (B.b || B.c) { paintBox(ctx, -w / 2, -h / 2, w / 2, h / 2, A, Bc); return; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const x0 = Math.round(B.a * (x - w / 2) + B.e), x1 = Math.round(B.a * (x + w / 2) + B.e);
     const y0 = Math.round(B.d * (y - h / 2) + B.f), y1 = Math.round(B.d * (y + h / 2) + B.f);
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    paintBox(ctx, x0, y0, x1, y1, A, Bc);
     ctx.setTransform(B.a, B.b, B.c, B.d, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
   };
-  // snap a mark to the grid: its cell (a word spans the cells it needs), centre and box
-  const snap = (c, x, y) => {
-    const k = Math.max(1, Math.ceil((wOf(c) + px * 0.16 + G.c - G.b) / G.c));
-    const gc = clamp(Math.floor(x / G.c - (k - 1) / 2), 0, Math.max(0, P.gridCols - k)), gr = clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1);
-    return { k, cell: gr * P.gridCols + gc, x: (gc + k / 2) * G.c, y: G.oy + (gr + 0.5) * G.c, bw: k * G.c - (G.c - G.b), bh: G.b };
-  };
-  // Image reveal: every cell within Reveal distance of a voice mark shows its piece of the image (fitted to cover the
-  // poster), under the marks. RV.T[cell] = the moment it opens (the first moment of a mark near it), so playback opens
-  // the image as the marks spread; a call draws the cells that open in (t0, t1] before its marks.
-  const im = G && P.imgReveal ? revealImg : null;
-  const tile = cell => {
-    const gc = cell % P.gridCols, gr = (cell - gc) / P.gridCols, x0 = gc * G.c, y0 = G.oy + gr * G.c, H = W * AR;
-    const f = Math.max(W / im.w, H / im.h), sx = (x0 + (im.w * f - W) / 2) / f, sy = (y0 + (im.h * f - H) / 2) / f, sw = G.c / f;
-    if (B.b || B.c) { ctx.setTransform(B); ctx.drawImage(im.bmp, sx, sy, sw, sw, x0, y0, G.c, G.c); return; }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const X0 = Math.round(B.a * x0 + B.e), X1 = Math.round(B.a * (x0 + G.c) + B.e), Y0 = Math.round(B.d * y0 + B.f), Y1 = Math.round(B.d * (y0 + G.c) + B.f);
-    ctx.drawImage(im.bmp, sx, sy, sw, sw, X0, Y0, X1 - X0, Y1 - Y0);
-  };
   const text = (c, x, y, sz, L, fi, s, dust, h3) => {
-    let bw = 0, bh = 0, sn = null;
-    if (G) { sn = snap(c, x, y); x = sn.x; y = sn.y; sz = 1; bw = sn.bw; bh = sn.bh; }
-    ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
-    if (G && (cm !== 'highlight' || dust)) {                              // a clean cell: the newest mark covers the older one
-      ctx.globalAlpha = 1;
-      if (RV && RV.T[sn.cell] <= t1) { for (let j = 0; j < sn.k; j++) tile(sn.cell + j); ctx.setTransform(B.a, B.b, B.c, B.d, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f); }
-      else { ctx.fillStyle = col.bg; gridBox(x, y, bw, bh); }
+    let bw = 0, bh = 0;
+    if (G) {                                                              // snap to the grid (a word spans the cells it needs)
+      const k = Math.max(1, Math.ceil((wOf(c) + px * 0.16 + G.c - G.b) / G.c));
+      const gc = clamp(Math.floor(x / G.c - (k - 1) / 2), 0, Math.max(0, P.gridCols - k)), gr = clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1);
+      x = (gc + k / 2) * G.c; y = G.oy + (gr + 0.5) * G.c; sz = 1; bw = k * G.c - (G.c - G.b); bh = G.b;
     }
-    if (tv && !dust) { ctx.globalAlpha = 0.6 + 0.4 * ALPHA[L]; ctx.fillStyle = tcols[threeIdx(tv[fi], h3)]; }
-    else if (cm === 'highlight' && !dust) {
-      const cc = symColors(F, gp, fi, s);
-      ctx.globalAlpha = 1; ctx.fillStyle = cc.box;
-      if (G) gridBox(x, y, bw, bh);
-      else { const w = wOf(c) + px * 0.16, hh = px * 1.22; ctx.fillRect(-w / 2, -hh / 2, w, hh); }
-      ctx.fillStyle = cc.letter;
-    } else if (cm !== 'mono' && !dust) { ctx.globalAlpha = 0.55 + 0.45 * ALPHA[L]; ctx.fillStyle = symColors(F, gp, fi, s).sound; }
+    ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
+    const box = isBox && !dust;
+    if (G && !box) { ctx.globalAlpha = 1; gridBox(x, y, bw, bh, col.bg); }
+    if (box) {
+      const [A, Bc, letter] = boxColors(F, gp, fi, s, h3);
+      ctx.globalAlpha = 1;
+      if (G) gridBox(x, y, bw, bh, A, Bc);
+      else { const w = wOf(c) + px * 0.16, hh = px * 1.22; paintBox(ctx, -w / 2, -hh / 2, w / 2, hh / 2, A, Bc); }
+      ctx.fillStyle = letter;
+    } else if (tv && !dust) { ctx.globalAlpha = 0.6 + 0.4 * ALPHA[L]; ctx.fillStyle = tcols[threeIdx(tv[fi], h3)]; }
+    else if (cm !== 'mono' && !dust) { ctx.globalAlpha = 0.55 + 0.45 * ALPHA[L]; ctx.fillStyle = symColors(F, gp, fi, s).sound; }
     else { ctx.globalAlpha = dust ? 0.5 : ALPHA[L]; ctx.fillStyle = fg; }
     ctx.fillText(c, 0, 0);
   };
@@ -2242,42 +2278,13 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
   // IPA symbols: a deterministic subset of the dots (fewer when bigger); some of them are transcript words
   const cs = customSyms();
   const symOf = (s, k, L) => !cs ? IPA_SYMS[s] : P.symPick === 'mix' ? cs[Math.floor(hashK(k, L, 6) * cs.length) % cs.length] : customFor(cs, s);
-  // one mark: [text, x, y, size, level, frame, symbol, dust, hash] or null
-  const markOf = (a, L, k, h) => {
+  const one = (a, L, k, h) => {
     const sz = 0.75 + 0.45 * ALPHA[L];                                    // darker grain → slightly bigger letters
     const t = a[k + 3], x = a[k] * W, y = a[k + 1] * W, dust = t === 0, fi = fOf(t);
-    if (dust) { const S = cs || IPA_SYMS; return h < keep * 0.3 ? [S[Math.floor(h / keep / 0.3 * S.length) % S.length], x, y, sz, L, 0, 0, true] : null; }
-    if (words && hashK(k, L, 1) < P.wordMix) return [words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)];
+    if (dust) { const S = cs || IPA_SYMS; if (h < keep * 0.3) text(S[Math.floor(h / keep / 0.3 * S.length) % S.length], x, y, sz, L, 0, 0, true); return; }
+    if (words && hashK(k, L, 1) < P.wordMix) { text(words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)); return; }
     const s = pickSym(dist, fi, hashK(k, L, 2));
-    return [symOf(s, k, L), x, y, sz, L, fi, s, false, hashK(k, L, 5)];
-  };
-  // reveal cells, once per poster (all moments): the first moment each cell holds a voice mark, spread over Reveal distance
-  let RV = null;
-  if (im) {
-    const key = [markKey(), W, im.id, P.revealDist].join('|');
-    if (!_rv || _rv.dots !== dots || _rv.key !== key) {
-      const n = P.gridCols * G.rows, occ = new Float64Array(n).fill(Infinity), T = new Float64Array(n).fill(Infinity);
-      dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= 0) continue;
-        const h = hashK(k, L); if (h >= keep) continue;
-        const m = markOf(a, L, k, h), sn = snap(m[0], m[1], m[2]);
-        for (let j = 0; j < sn.k; j++) if (t < occ[sn.cell + j]) occ[sn.cell + j] = t; } });
-      const R = P.revealDist, r = Math.floor(R + 1e-9), offs = [];
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= R * R + 1e-9) offs.push([dx, dy]);
-      for (let cell = 0; cell < n; cell++) { const t = occ[cell]; if (t === Infinity) continue;
-        const gc = cell % P.gridCols, gr = (cell - gc) / P.gridCols;
-        for (const [dx, dy] of offs) { const x = gc + dx, y = gr + dy;
-          if (x < 0 || y < 0 || x >= P.gridCols || y >= G.rows) continue;
-          const c2 = y * P.gridCols + x; if (t < T[c2]) T[c2] = t; } }
-      const order = []; for (let cell = 0; cell < n; cell++) if (T[cell] < Infinity) order.push(cell);
-      _rv = { dots, key, T, order };
-    }
-    RV = _rv;
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  }
-  const one = (a, L, k, h) => {
-    const m = markOf(a, L, k, h); if (!m) return;
-    if (RV && m[7] && RV.T[snap(m[0], m[1], m[2]).cell] < Infinity) return;   // the image takes the cells the dust would sit in
-    text(...m);
+    text(symOf(s, k, L), x, y, sz, L, fi, s, false, hashK(k, L, 5));
   };
   if (G) {
     // grid: marks drawn in time order (the dust first), so the latest moment of the voice in a cell wins it — the
@@ -2286,7 +2293,6 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
     dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= t0 || t > t1) continue;
       const h = hashK(k, L); if (h < keep) sel.push({ t, L, k, h }); } });
     sel.sort((p, q) => p.t - q.t);
-    if (RV) { ctx.globalAlpha = 1; for (const cell of RV.order) if (RV.T[cell] > t0 && RV.T[cell] <= t1) tile(cell); }
     for (const m of sel) one(dots[m.L], m.L, m.k, m.h);
   } else dots.forEach((a, L) => {
     for (let k = 0; k < a.length; k += 4) {
@@ -2392,7 +2398,7 @@ function drawIpaLine(ctx, W, H, col, v, mx) {
     const w = ctx.measureText(c).width + fs * 0.22;
     if (x + w > W - mx) break;
     const cc = symColors(F, gp, o.fi, si);
-    if (cm === 'highlight') { ctx.fillStyle = cc.box; ctx.fillRect(x, y - hh / 2, w, hh); ctx.fillStyle = cc.letter; }
+    if (boxMode()) { const [A, Bc, letter] = boxColors(F, gp, o.fi, si, 0.5); paintBox(ctx, x, y - hh / 2, x + w, y + hh / 2, A, Bc); ctx.fillStyle = letter; }
     else ctx.fillStyle = cm === 'sound' ? cc.sound : cm === 'three' ? threeCols()[threeIdx(threeVal(F)[o.fi], 0.5)] : col.fg;
     ctx.fillText(c, x + w / 2, y);
     x += w + fs * 0.14;
@@ -2400,11 +2406,169 @@ function drawIpaLine(ctx, W, H, col, v, mx) {
   ctx.restore();
 }
 
+// ---------------------------------------------------------------- outline
+// A smooth line around the shape the voice has made, traced when the voice has finished. The visible marks (all the
+// grain, or the IPA marks that are drawn, at their grid cells) are counted on a raster of OL_RES cells across the
+// poster; lone grain far from the rest is dropped (Ignore stray grain); every marked cell grows by the Distance (exact
+// Euclidean distance transform — the line keeps that distance from the outermost points); a closing with the
+// Smoothness radius bridges the gaps and bays between the outer points; holes are filled and islands that are small
+// next to the largest part are dropped. The border of what is left is found with marching squares on a lightly blurred
+// mask (sub-cell precision) and smoothed without shrinking (Taubin). Worked out once per poster in poster units
+// (width = 1), so screen, PNG and video show the same line.
+const OL_RES = 300;
+let olCache = { key: '', loops: [] };
+function edt2(src, nx, ny) {                       // squared distance (in cells) to the nearest cell with src = 1
+  const INF = 1e20, d = new Float64Array(nx * ny), n = Math.max(nx, ny);
+  const f = new Float64Array(n), o = new Float64Array(n), z = new Float64Array(n + 1), v = new Int32Array(n);
+  for (let i = 0; i < nx * ny; i++) d[i] = src[i] ? 0 : INF;
+  const pass = len => {                            // Felzenszwalb & Huttenlocher: lower envelope of parabolas
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let sq;
+      while ((sq = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])) <= z[k]) k--;
+      k++; v[k] = q; z[k] = sq; z[k + 1] = INF;
+    }
+    k = 0; for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; o[q] = (q - v[k]) ** 2 + f[v[k]]; }
+  };
+  for (let x = 0; x < nx; x++) { for (let y = 0; y < ny; y++) f[y] = d[y * nx + x]; pass(ny); for (let y = 0; y < ny; y++) d[y * nx + x] = o[y]; }
+  for (let y = 0; y < ny; y++) { const r = y * nx; for (let x = 0; x < nx; x++) f[x] = d[r + x]; pass(nx); for (let x = 0; x < nx; x++) d[r + x] = o[x]; }
+  return d;
+}
+function outlineLoops() {
+  const dots = getDots();
+  const key = [simCache.key, P.marks, P.ipaGrid, P.gridCols, P.gridGap, P.ipaSize, P.ipaDensity, P.outlineGap, P.outlineSmooth, P.outlineStray].join('|');
+  if (olCache.key === key) return olCache.loops;
+  // the visible marks, in poster units; r = half a mark (the line clears the boxes / letters, not only their centres)
+  let r = 0, last = null, lastT = -1, npts = 0;
+  const G = P.marks === 'ipa' && P.ipaGrid ? (() => { const c = 1 / P.gridCols, rows = Math.max(1, Math.floor(AR / c));
+    return { c, rows, oy: (AR - rows * c) / 2, b: c * (1 - P.gridGap) }; })() : null;
+  const size = G ? G.b / 1.22 * 1000 : P.ipaSize, keep = P.marks === 'ipa' ? clamp(P.ipaDensity * 1.4 * (1.1 / size) ** 2, 0, 1) : 1;
+  if (P.marks === 'ipa') r = G ? G.b * 0.6 : size / 1000 * 0.62;
+  const loops = [];
+  olCache = { key, loops };
+  const res = OL_RES, D = (P.outlineGap / 1000 + r) * res, C = P.outlineSmooth * 0.14 * res, pad = Math.ceil(D + C) + 4;
+  const nx = res + 2 * pad, ny = Math.ceil(res * AR) + 2 * pad, NN = nx * ny, cnt = new Float32Array(NN);
+  dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) {
+    const t = a[k + 3]; if (t <= 1e-4 || (keep < 1 && hashK(k, L) >= keep)) continue;   // not the dust / Chladni plate edge
+    let x = a[k], y = a[k + 1];
+    if (G) { x = (clamp(Math.floor(x / G.c), 0, P.gridCols - 1) + 0.5) * G.c; y = G.oy + (clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1) + 0.5) * G.c; }
+    cnt[clamp(Math.floor(y * res) + pad, 0, ny - 1) * nx + clamp(Math.floor(x * res) + pad, 0, nx - 1)]++; npts++;
+    if (t > lastT) { lastT = t; last = [x, y]; }
+  } });
+  if (!npts) return loops;
+  // stray grain: a marked cell counts when its neighbourhood (±RN cells) holds enough marks, relative to the typical
+  // neighbourhood of a marked cell (median), so it works for 200 000 grains and for 2 000 IPA marks alike
+  const RN = 6, I = new Float64Array((nx + 1) * (ny + 1));
+  for (let y = 0; y < ny; y++) { let row = 0; for (let x = 0; x < nx; x++) { row += cnt[y * nx + x]; I[(y + 1) * (nx + 1) + x + 1] = I[y * (nx + 1) + x + 1] + row; } }
+  const box = (x, y) => { const x0 = Math.max(0, x - RN), x1 = Math.min(nx, x + RN + 1), y0 = Math.max(0, y - RN), y1 = Math.min(ny, y + RN + 1);
+    return I[y1 * (nx + 1) + x1] - I[y0 * (nx + 1) + x1] - I[y1 * (nx + 1) + x0] + I[y0 * (nx + 1) + x0]; };
+  const nb = [];
+  for (let i = 0; i < NN; i++) if (cnt[i]) nb.push(box(i % nx, (i / nx) | 0));
+  const sorted = Float64Array.from(nb).sort(), med = sorted[sorted.length >> 1] || 1, thr = Math.max(1, P.outlineStray * 0.3 * med);
+  const solid = new Uint8Array(NN); let any = false;
+  for (let i = 0, j = 0; i < NN; i++) if (cnt[i]) { if (nb[j++] >= thr) { solid[i] = 1; any = true; } }
+  if (!any) return loops;
+  // grow by Distance + Smoothness, shrink back by Smoothness (= closing)
+  let d = edt2(solid, nx, ny); const out = new Uint8Array(NN), R2 = (D + C) ** 2;
+  for (let i = 0; i < NN; i++) out[i] = d[i] > R2 ? 1 : 0;
+  d = edt2(out, nx, ny); const C2 = C * C, mask = new Uint8Array(NN);
+  for (let i = 0; i < NN; i++) mask[i] = d[i] > C2 ? 1 : 0;
+  // fill holes (flood the outside from the border), then drop small islands
+  const lab = new Int32Array(NN), stack = [];
+  const flood = (seed, test, id) => { let n = 0; stack.length = 0; stack.push(seed); lab[seed] = id;
+    while (stack.length) { const i = stack.pop(); n++; const x = i % nx;
+      for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx, i + nx]) if (j >= 0 && j < NN && !lab[j] && test(j)) { lab[j] = id; stack.push(j); } }
+    return n; };
+  for (let x = 0; x < nx; x++) for (const i of [x, NN - nx + x]) if (!mask[i] && !lab[i]) flood(i, j => !mask[j], -1);
+  for (let y = 0; y < ny; y++) for (const i of [y * nx, y * nx + nx - 1]) if (!mask[i] && !lab[i]) flood(i, j => !mask[j], -1);
+  const areas = [0]; for (let i = 0; i < NN; i++) if (lab[i] === 0) areas.push(flood(i, j => lab[j] === 0, areas.length));
+  const big = Math.max(...areas), minA = P.outlineStray * 0.12 * big;
+  const m = new Float32Array(NN);
+  for (let i = 0; i < NN; i++) m[i] = lab[i] > 0 && areas[lab[i]] >= minA ? 1 : 0;
+  // light blur (binomial 1 4 6 4 1, both directions) → contour at 0.5
+  const tmp = new Float32Array(NN), K = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
+  for (let y = 0; y < ny; y++) for (let x = 2; x < nx - 2; x++) { const i = y * nx + x; tmp[i] = K[0] * m[i - 2] + K[1] * m[i - 1] + K[2] * m[i] + K[3] * m[i + 1] + K[4] * m[i + 2]; }
+  for (let y = 2; y < ny - 2; y++) for (let x = 0; x < nx; x++) { const i = y * nx + x; m[i] = K[0] * tmp[i - 2 * nx] + K[1] * tmp[i - nx] + K[2] * tmp[i] + K[3] * tmp[i + nx] + K[4] * tmp[i + 2 * nx]; }
+  // marching squares: contour points sit on cell edges (h = horizontal edge right of a sample, v = vertical edge below)
+  const hE = (x, y) => (y * nx + x) * 2, vE = (x, y) => (y * nx + x) * 2 + 1, adj = new Map();
+  const link = (a, b) => { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); };
+  for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
+    const i = y * nx + x, a = m[i] > 0.5, b = m[i + 1] > 0.5, c = m[i + nx + 1] > 0.5, e = m[i + nx] > 0.5;
+    const cs = a | b << 1 | c << 2 | e << 3; if (cs === 0 || cs === 15) continue;
+    const T = hE(x, y), Rt = vE(x + 1, y), Bm = hE(x, y + 1), Lf = vE(x, y), mid = (m[i] + m[i + 1] + m[i + nx + 1] + m[i + nx]) / 4 > 0.5;
+    switch (cs) {
+      case 1: case 14: link(Lf, T); break;
+      case 2: case 13: link(T, Rt); break;
+      case 3: case 12: link(Lf, Rt); break;
+      case 4: case 11: link(Rt, Bm); break;
+      case 6: case 9: link(T, Bm); break;
+      case 7: case 8: link(Lf, Bm); break;
+      case 5: if (mid) { link(T, Rt); link(Lf, Bm); } else { link(Lf, T); link(Rt, Bm); } break;
+      case 10: if (mid) { link(Lf, T); link(Rt, Bm); } else { link(T, Rt); link(Lf, Bm); } break;
+    }
+  }
+  const ptOf = id => {                             // where the blurred mask crosses 0.5 on that edge, in poster units
+    const k = id >> 1, x = k % nx, y = (k / nx) | 0, j = id & 1 ? k + nx : k + 1, f = clamp((0.5 - m[k]) / ((m[j] - m[k]) || 1e-9), 0, 1);
+    return id & 1 ? [(x - pad + 0.5) / res, (y + f - pad + 0.5) / res] : [(x + f - pad + 0.5) / res, (y - pad + 0.5) / res];
+  };
+  const seen = new Set();
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const ids = [start]; seen.add(start); let prev = -1, cur = start;
+    for (;;) { const nx2 = adj.get(cur).find(q => q !== prev && !seen.has(q)); if (nx2 === undefined) break; seen.add(nx2); ids.push(nx2); prev = cur; cur = nx2; }
+    if (ids.length < 8) continue;
+    let X = ids.map(id => ptOf(id)[0]), Y = ids.map(id => ptOf(id)[1]); const n = X.length;
+    for (let it = 0; it < 8; it++) for (const lam of [0.5, -0.53]) {   // Taubin smoothing (no shrinking)
+      const X2 = X.slice(), Y2 = Y.slice();
+      for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = (i + 1) % n; X2[i] = X[i] + lam * ((X[a] + X[b]) / 2 - X[i]); Y2[i] = Y[i] + lam * ((Y[a] + Y[b]) / 2 - Y[i]); }
+      X = X2; Y = Y2;
+    }
+    let area = 0; for (let i = 0; i < n; i++) { const b = (i + 1) % n; area += X[i] * Y[b] - X[b] * Y[i]; }
+    if (area < 0) { X.reverse(); Y.reverse(); }               // clockwise on the poster
+    // start the trace where the voice ended (the newest mark), else at the top
+    let s0 = 0, best = Infinity;
+    for (let i = 0; i < n; i++) { const q = last ? (X[i] - last[0]) ** 2 + (Y[i] - last[1]) ** 2 : Y[i]; if (q < best) { best = q; s0 = i; } }
+    X = X.slice(s0).concat(X.slice(0, s0)); Y = Y.slice(s0).concat(Y.slice(0, s0));
+    const len = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) len[i] = len[i - 1] + Math.hypot(X[i % n] - X[i - 1], Y[i % n] - Y[i - 1]);
+    loops.push({ X, Y, len, total: len[n] });
+  }
+  return loops;
+}
+// the outline into a canvas (W = poster width in that canvas' units); p = how much of it is traced (0..1)
+function drawOutline(ctx, W, p = 1) {
+  if (!P.outline || p <= 0 || !activeVoices().length) return;
+  const loops = outlineLoops(); if (!loops.length) return;
+  ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = P.outlineColor; ctx.lineWidth = Math.max(0.5, P.outlineWidth / 1000 * W);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
+  for (const { X, Y, len, total } of loops) {
+    const n = X.length, target = p * total;
+    ctx.moveTo(X[0] * W, Y[0] * W);
+    if (p >= 1) { for (let i = 1; i < n; i++) ctx.lineTo(X[i] * W, Y[i] * W); ctx.closePath(); continue; }
+    for (let i = 1; i <= n; i++) {
+      const j = i % n;
+      if (len[i] >= target) { const f = (target - len[i - 1]) / ((len[i] - len[i - 1]) || 1);
+        ctx.lineTo((X[i - 1] + (X[j] - X[i - 1]) * f) * W, (Y[i - 1] + (Y[j] - Y[i - 1]) * f) * W); break; }
+      ctx.lineTo(X[j] * W, Y[j] * W);
+    }
+  }
+  ctx.stroke(); ctx.restore();
+}
+// trace progress after the voice has finished (null = no trace running → the complete line)
+function outlineProgress() {
+  const a = state.olAnim; if (!a) return 1;
+  const q = (performance.now() - a.t0) / (P.outlineDraw * 1000);
+  if (!(q < 1)) { state.olAnim = null; return 1; }
+  return q < 0.5 ? 4 * q ** 3 : 1 - (-2 * q + 2) ** 3 / 2;            // ease in-out
+}
+const outlineMs = () => P.outline && P.outlineDraw > 0 ? P.outlineDraw * 1000 : 0;
+
 // full poster into any canvas context (used for PNG export)
 function renderFull(ctx, W, H) {
   const list = activeVoices(), col = tone(list[0]);
   ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
   drawDots(ctx, getDots(), W, col.fg, -1, 1);
+  drawOutline(ctx, W, 1);
   drawType(ctx, W, H, col, list[0], list.length ? seedFor(list) : 1);
 }
 
@@ -2459,7 +2623,7 @@ function drawCaptions(ctx, W, H, col, v, tA, prog) {
       let box = col.fg, letter = col.bg;
       if (cm === 'highlight') { const c = symColors(F, glyphPal(F, col.bg), ph.near[fi], ph.sym[ph.near[fi]]); box = c.box; letter = c.letter; }
       else if (cm === 'sound') box = symColors(F, glyphPal(F, col.bg), ph.near[fi], ph.sym[ph.near[fi]]).sound;
-      else if (cm === 'three') box = threeCols()[threeIdx(threeVal(F)[fi], 0.5)];
+      else if (cm === 'three') { box = threeCols()[threeIdx(threeVal(F)[fi], 0.5)]; if (P.threeBox) letter = threeLetter(box); }
       ctx.globalAlpha = alpha; ctx.fillStyle = box; ctx.fillRect(x - fs * 0.12, y - fs * 0.62, ws[k] + fs * 0.24, fs * 1.24);
       ctx.fillStyle = letter; ctx.fillText(w.w, x, y);
     } else {
@@ -2509,6 +2673,10 @@ new p5(p => {
     p.push(); p.translate(W / 2, H / 2); p.scale(sc); p.translate(-W / 2, -H / 2);
     p.image(layer, 0, 0, W, H);
     if (win > 0) drawDots(p.drawingContext, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
+    if (!state.playing && P.outline) {                            // the outline: traced once the voice has finished
+      const q = outlineProgress(); drawOutline(p.drawingContext, W, q);
+      if (q >= 1) p.noLoop();
+    }
     p.pop();
     if (playing && P.liveSpec) drawLiveSpec(p.drawingContext, W, H, col, v.feat, fi);
     drawType(p.drawingContext, W, H, col, list[0], list.length ? seedFor(list) : 1);
@@ -2547,13 +2715,20 @@ function playProgress(v) {
 }
 function onPlayEnd() {
   if (!state.playing) return;
-  const again = P.loop && !state.recDest;                         // never loop while exporting video
-  stop(again); if (again) play();
+  const again = P.loop && !state.recDest, ms = outlineMs();       // never loop while exporting video
+  if (ms) state.olAnim = { t0: performance.now() };               // trace the outline around the finished shape
+  stop(again && !ms);
+  if (ms) {
+    P5.loop();
+    if (again) state.loopTimer = setTimeout(() => { state.loopTimer = null; if (!state.playing) play(); }, ms + 900);
+  } else if (again) play();
 }
 
 async function play() {
   const v = state.voices[state.current]; if (!v) return;
   if (state.playing) return stop();
+  if (state.loopTimer) { clearTimeout(state.loopTimer); state.loopTimer = null; }
+  state.olAnim = null;
   state.rate = P.speed;
 
   if (!state.recDest) {                                           // ---- normal playback
@@ -2624,7 +2799,7 @@ function exportVideo() {
   rec.onstop = () => { download(new Blob(chunks, { type: rec.mimeType }), fileBase() + (rec.mimeType.includes('mp4') ? '.mp4' : '.webm')); setStatus(''); };
   state.recDest = dest; setStatus('Recording video…');
   rec.start();
-  state.onStop = () => { state.recDest = null; setTimeout(() => rec.stop(), 700); };
+  state.onStop = () => { state.recDest = null; setTimeout(() => rec.stop(), 700 + outlineMs()); };   // + the outline trace
   play();
 }
 
@@ -2836,20 +3011,10 @@ function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' :
   $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none';
   $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none';
   $('gridOnly').style.display = P.ipaGrid ? '' : 'none'; $('sizeOnly').style.display = P.ipaGrid ? 'none' : '';
-  $('symOnly').style.display = customSyms() ? '' : 'none'; $('revealOnly').style.display = P.imgReveal ? '' : 'none'; }
+  $('symOnly').style.display = customSyms() ? '' : 'none';
+  $('gradAny').style.display = boxMode() ? '' : 'none'; $('gradOnly').style.display = P.gradBox ? '' : 'none';
+  $('outlineOnly').style.display = P.outline ? '' : 'none'; }
 syncPanels();
-// image reveal: choose / remove the image (kept in IndexedDB, restored on load)
-function revealUI() { $('revealName').textContent = revealImg ? `${revealImg.name} · ${revealImg.w} × ${revealImg.h}` : 'No image yet.'; }
-async function setRevealImage(blob, name, save = true) {
-  let bmp; try { bmp = await createImageBitmap(blob); } catch (e) { alert('Could not read that image.'); return; }
-  revealImg = { bmp, w: bmp.width, h: bmp.height, id: ++revealSeq, name: name || 'image' };
-  if (save) imgStore.put({ blob, name: revealImg.name }).catch(e => console.warn('image not stored', e));
-  revealUI(); redrawPoster();
-}
-$('btnRevealImg').onclick = () => $('revealFile').click();
-$('revealFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setRevealImage(f, f.name); };
-$('btnRevealClear').onclick = () => { revealImg = null; revealSeq++; imgStore.clear().catch(() => {}); revealUI(); redrawPoster(); };
-imgStore.get().then(r => { if (r && r.blob && !revealImg) setRevealImage(r.blob, r.name, false); }).catch(() => {});
 
 // ---------------------------------------------------------------- looks (named presets) + remembered settings
 // A look lists some params; choosing it sets only those. Voices and the variation number aren't params, so
@@ -2874,9 +3039,12 @@ const BUILTIN_LOOKS = [
   { name: 'Shell', settings: { mode: 'shell', growth: 1, chaos: 1, tone: 'light' } },
   { name: 'Chladni plate', settings: { mode: 'chladni', growth: 1, tone: 'dark', marks: 'dots', colorMode: 'mono' } },
   { name: 'Forms', settings: { mode: 'forms', growth: 1.15, chaos: 1, tone: 'light' } },
-  { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true, ipaGrid: false, symSet: '' } },
-  { name: 'IPA highlight grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '' } },
-  { name: 'Symbol grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '●⌃◼︎⎮', symPick: 'sound', wordMix: 0 } },
+  { name: 'IPA highlight', settings: { marks: 'ipa', colorMode: 'highlight', ipaSize: 14, ipaDensity: 1, ipaLine: true, ipaGrid: false, symSet: '', gradBox: false } },
+  { name: 'IPA highlight grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '', gradBox: false } },
+  { name: 'Gradient highlight grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '', gradBox: true, gradSpan: 0.8, gradAngle: 90 } },
+  { name: '3-colour highlight grid', settings: { marks: 'ipa', colorMode: 'three', threeBox: true, gradBox: false, ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '' } },
+  { name: 'Symbol grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '●⌃◼︎⎮', symPick: 'sound', wordMix: 0, gradBox: false } },
+  { name: 'Outlined shape', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, tone: 'dark', marks: 'dots', colorMode: 'mono', outline: true, outlineColor: '#ffffff', outlineWidth: 4, outlineGap: 10 } },
   { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true, ipaGrid: false, symSet: '' } },
   { name: 'Sound colour grain', settings: { marks: 'dots', colorMode: 'sound', ipaLine: true } },
   { name: 'Fungus curl', settings: { mode: 'fungus', growth: 1.5, chaos: 1, fsPetals: 2, fsDepth: 0.9, fsTwist: 1, tone: 'light' } },

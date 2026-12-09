@@ -15,7 +15,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 - `docs/index.html` is ALWAYS the newest version: after creating or changing the newest `v<N>` file, copy it over
   `docs/index.html` (they stay identical). Caspar tests via the main URL. (The pitch stage was removed.)
 - For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
-  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions, v11-chladni, v12-grid). Each version gets its own URL so versions can be compared side by side.
+  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions, v11-chladni, v12-grid, v13-outline). Each version gets its own URL so versions can be compared side by side.
 - Add a link to every new version in the "Versions" list at the bottom of this file.
 - Small fixes go straight into the file being worked on (and into index.html if it is the newest version).
 - Add every new version to the header version menu (`#verSel`) of the newest version / index.html.
@@ -53,8 +53,9 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
   and `MODULES` in bundle.py. Module imports: `from . import x` with an `op('vp_x').module` fallback (TD Text DATs).
 
 ## Versions
-- https://bromsc.github.io/voice-poster/ — current (index.html = v12)
-- https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell. Custom mark symbols (typed characters, by sound group or mixed). Image reveal: an uploaded image (own IndexedDB `voice-poster-image`) shows in the cells within Reveal distance of the marks
+- https://bromsc.github.io/voice-poster/ — current (index.html = v13)
+- https://bromsc.github.io/voice-poster/v13-outline.html — Outline: a smooth line (white by default) around the shape, traced when the voice has finished (also in PNG / video). 3 colours as highlights (box + complementary symbol). Gradient highlights: each box a 2-point gradient from its moment to the voice a little later.
+- https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell. Custom mark symbols (typed characters, by sound group or mixed).
 - https://bromsc.github.io/voice-poster/v11-chladni.html — organism "Chladni": free-edged plate (Rayleigh–Ritz modes), voice harmonics excite resonances, sand physics
 - https://bromsc.github.io/voice-poster/v10-captions.html — Whisper transcripts with word timing, captions while playing, 3-colour particles (pitch / loudness) with themes
 - https://bromsc.github.io/voice-poster/v9-ipa-mix.html — IPA marks draw from the whole chart (phonetic spread), colour per symbol, transcript words in the mix

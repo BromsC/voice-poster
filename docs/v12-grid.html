@@ -427,14 +427,6 @@
         <input type="range" data-p="gridCols" min="8" max="120" step="1" value="48">
         <label>Gap between cells <span class="val"></span></label>
         <input type="range" data-p="gridGap" min="0" max="0.5" step="0.01" value="0.12">
-        <label class="inline"><input type="checkbox" data-p="imgReveal"> Reveal an image near the marks</label>
-        <div id="revealOnly" style="display:none">
-          <div class="row"><button id="btnRevealImg">Choose image…</button><button id="btnRevealClear">Remove</button></div>
-          <input id="revealFile" type="file" accept="image/*" hidden>
-          <p class="sub" id="revealName" style="margin:4px 0 0">No image yet.</p>
-          <label>Reveal distance (grid cells around a mark) <span class="val"></span></label>
-          <input type="range" data-p="revealDist" min="0" max="8" step="0.5" value="2">
-        </div>
       </div>
       <div id="sizeOnly">
       <label>Symbol size <span class="val"></span></label>
@@ -600,7 +592,7 @@ const P = {
   shTurns: 1.6, shExpand: 3, shOpen: 0.3, shTravel: 0.8, shTilt: 35, shRot: 0, shLight: 0.85, shAO: 1, shRibs: 0.35,
   fsPetals: 3, fsDepth: 0.8, fsTwist: 1, fsCenter: 0.18, fsLobes: 1, fsRings: 0.4, fsRim: 1, fsLight: 0.5, fsSoft: 1,
   marks: 'dots', ipaSize: 14, ipaDensity: 1, ipaWeight: '600', colorMode: 'mono', colorChroma: 1, ipaLine: false,
-  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5, ipaGrid: false, gridCols: 48, gridGap: 0.12, symSet: '', symPick: 'sound', imgReveal: false, revealDist: 2,
+  ipaSpread: 0.45, wordMix: 0.06, colorSymbol: 0.5, ipaGrid: false, gridCols: 48, gridGap: 0.12, symSet: '', symPick: 'sound',
   threeBy: 'pitch', col1: '#0078bf', col2: '#ff48b0', col3: '#ffd400', threeDither: 0.35, colorKey: true,
   captions: 'line', capPos: 'bottom', capSize: 30,
   autoplay: true, loop: false, speed: 1, glow: 0.6, trail: 0, pulse: 0.4, zoom: 0, liveSpec: true,
@@ -2030,19 +2022,6 @@ function customSyms() {
   _cs = { src, list }; return list;
 }
 const customFor = (cs, s) => { const i = IPA_INFO[s]; return cs[clamp(Math.floor((i.m + i.pl / 11) * cs.length / 8), 0, cs.length - 1)]; };
-// Image reveal (Marks › Grid): an uploaded image, kept in its own IndexedDB database (not the voice library) so it is
-// there after a reload; full resolution, so PNG exports stay sharp.
-let revealImg = null, revealSeq = 0, _rv = null;
-const imgStore = {
-  db() { return new Promise((res, rej) => { const r = indexedDB.open('voice-poster-image', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
-  async op(mode, fn) { const db = await this.db();
-    return new Promise((res, rej) => { const tx = db.transaction('img', mode), rq = fn(tx.objectStore('img'));
-      tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); }); },
-  get() { return this.op('readonly', st => st.get('reveal')); },
-  put(v) { return this.op('readwrite', st => st.put(v, 'reveal')); },
-  clear() { return this.op('readwrite', st => st.delete('reveal')); },
-};
 // each place of articulation has its own hue (lips red → teeth/ridge yellow → palate cyan → velum blue → throat magenta);
 // manner and voicing nudge the lightness
 const PLACE_HUE = [35, 55, 75, 95, 130, 165, 200, 245, 285, 320, 350], MANNER_DL = [-8, -4, 0, 2, 6, 4, 8, 6];
@@ -2113,7 +2092,7 @@ function transcriptWords(F, text) {
 const transcriptOf = v => v ? (v.transcript || v.keyword || '') : '';
 const markKey = () => { const v = activeVoices()[0];
   return [P.marks, P.colorMode, P.ipaSize, P.ipaDensity, P.colorChroma, P.ipaWeight, P.font, P.ipaSpread, P.colorSymbol, P.wordMix, transcriptOf(v),
-    P.threeBy, P.col1, P.col2, P.col3, P.threeDither, P.ipaGrid, P.gridCols, P.gridGap, P.symSet, P.symPick, P.imgReveal, P.revealDist, revealImg ? revealImg.id : 0].join('|'); };
+    P.threeBy, P.col1, P.col2, P.col3, P.threeDither, P.ipaGrid, P.gridCols, P.gridGap, P.symSet, P.symPick].join('|'); };
 const hashK = (k, L, salt = 0) => (Math.imul((k >> 2) ^ Math.imul(L + 1 + salt * 7919, 0x9e3779b9), 2654435761 + salt * 2) >>> 0) / 4294967296;
 // ---- 3 colours: every frame gets a value 0..1 from pitch or loudness, ranked within the recording (so all three
 // colours are used); a mark takes colour 1 / 2 / 3 by thirds, with a dithered border (each grain stays one pure ink)
@@ -2165,33 +2144,15 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.setTransform(B.a, B.b, B.c, B.d, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
   };
-  // snap a mark to the grid: its cell (a word spans the cells it needs), centre and box
-  const snap = (c, x, y) => {
-    const k = Math.max(1, Math.ceil((wOf(c) + px * 0.16 + G.c - G.b) / G.c));
-    const gc = clamp(Math.floor(x / G.c - (k - 1) / 2), 0, Math.max(0, P.gridCols - k)), gr = clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1);
-    return { k, cell: gr * P.gridCols + gc, x: (gc + k / 2) * G.c, y: G.oy + (gr + 0.5) * G.c, bw: k * G.c - (G.c - G.b), bh: G.b };
-  };
-  // Image reveal: every cell within Reveal distance of a voice mark shows its piece of the image (fitted to cover the
-  // poster), under the marks. RV.T[cell] = the moment it opens (the first moment of a mark near it), so playback opens
-  // the image as the marks spread; a call draws the cells that open in (t0, t1] before its marks.
-  const im = G && P.imgReveal ? revealImg : null;
-  const tile = cell => {
-    const gc = cell % P.gridCols, gr = (cell - gc) / P.gridCols, x0 = gc * G.c, y0 = G.oy + gr * G.c, H = W * AR;
-    const f = Math.max(W / im.w, H / im.h), sx = (x0 + (im.w * f - W) / 2) / f, sy = (y0 + (im.h * f - H) / 2) / f, sw = G.c / f;
-    if (B.b || B.c) { ctx.setTransform(B); ctx.drawImage(im.bmp, sx, sy, sw, sw, x0, y0, G.c, G.c); return; }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const X0 = Math.round(B.a * x0 + B.e), X1 = Math.round(B.a * (x0 + G.c) + B.e), Y0 = Math.round(B.d * y0 + B.f), Y1 = Math.round(B.d * (y0 + G.c) + B.f);
-    ctx.drawImage(im.bmp, sx, sy, sw, sw, X0, Y0, X1 - X0, Y1 - Y0);
-  };
   const text = (c, x, y, sz, L, fi, s, dust, h3) => {
-    let bw = 0, bh = 0, sn = null;
-    if (G) { sn = snap(c, x, y); x = sn.x; y = sn.y; sz = 1; bw = sn.bw; bh = sn.bh; }
-    ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
-    if (G && (cm !== 'highlight' || dust)) {                              // a clean cell: the newest mark covers the older one
-      ctx.globalAlpha = 1;
-      if (RV && RV.T[sn.cell] <= t1) { for (let j = 0; j < sn.k; j++) tile(sn.cell + j); ctx.setTransform(B.a, B.b, B.c, B.d, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f); }
-      else { ctx.fillStyle = col.bg; gridBox(x, y, bw, bh); }
+    let bw = 0, bh = 0;
+    if (G) {                                                              // snap to the grid (a word spans the cells it needs)
+      const k = Math.max(1, Math.ceil((wOf(c) + px * 0.16 + G.c - G.b) / G.c));
+      const gc = clamp(Math.floor(x / G.c - (k - 1) / 2), 0, Math.max(0, P.gridCols - k)), gr = clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1);
+      x = (gc + k / 2) * G.c; y = G.oy + (gr + 0.5) * G.c; sz = 1; bw = k * G.c - (G.c - G.b); bh = G.b;
     }
+    ctx.setTransform(B.a * sz, B.b * sz, B.c * sz, B.d * sz, B.a * x + B.c * y + B.e, B.b * x + B.d * y + B.f);
+    if (G && (cm !== 'highlight' || dust)) { ctx.globalAlpha = 1; ctx.fillStyle = col.bg; gridBox(x, y, bw, bh); }
     if (tv && !dust) { ctx.globalAlpha = 0.6 + 0.4 * ALPHA[L]; ctx.fillStyle = tcols[threeIdx(tv[fi], h3)]; }
     else if (cm === 'highlight' && !dust) {
       const cc = symColors(F, gp, fi, s);
@@ -2242,42 +2203,13 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
   // IPA symbols: a deterministic subset of the dots (fewer when bigger); some of them are transcript words
   const cs = customSyms();
   const symOf = (s, k, L) => !cs ? IPA_SYMS[s] : P.symPick === 'mix' ? cs[Math.floor(hashK(k, L, 6) * cs.length) % cs.length] : customFor(cs, s);
-  // one mark: [text, x, y, size, level, frame, symbol, dust, hash] or null
-  const markOf = (a, L, k, h) => {
+  const one = (a, L, k, h) => {
     const sz = 0.75 + 0.45 * ALPHA[L];                                    // darker grain → slightly bigger letters
     const t = a[k + 3], x = a[k] * W, y = a[k + 1] * W, dust = t === 0, fi = fOf(t);
-    if (dust) { const S = cs || IPA_SYMS; return h < keep * 0.3 ? [S[Math.floor(h / keep / 0.3 * S.length) % S.length], x, y, sz, L, 0, 0, true] : null; }
-    if (words && hashK(k, L, 1) < P.wordMix) return [words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)];
+    if (dust) { const S = cs || IPA_SYMS; if (h < keep * 0.3) text(S[Math.floor(h / keep / 0.3 * S.length) % S.length], x, y, sz, L, 0, 0, true); return; }
+    if (words && hashK(k, L, 1) < P.wordMix) { text(words.words[words.idx[fi]], x, y, sz, L, fi, ph.sym[fi], false, hashK(k, L, 5)); return; }
     const s = pickSym(dist, fi, hashK(k, L, 2));
-    return [symOf(s, k, L), x, y, sz, L, fi, s, false, hashK(k, L, 5)];
-  };
-  // reveal cells, once per poster (all moments): the first moment each cell holds a voice mark, spread over Reveal distance
-  let RV = null;
-  if (im) {
-    const key = [markKey(), W, im.id, P.revealDist].join('|');
-    if (!_rv || _rv.dots !== dots || _rv.key !== key) {
-      const n = P.gridCols * G.rows, occ = new Float64Array(n).fill(Infinity), T = new Float64Array(n).fill(Infinity);
-      dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= 0) continue;
-        const h = hashK(k, L); if (h >= keep) continue;
-        const m = markOf(a, L, k, h), sn = snap(m[0], m[1], m[2]);
-        for (let j = 0; j < sn.k; j++) if (t < occ[sn.cell + j]) occ[sn.cell + j] = t; } });
-      const R = P.revealDist, r = Math.floor(R + 1e-9), offs = [];
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= R * R + 1e-9) offs.push([dx, dy]);
-      for (let cell = 0; cell < n; cell++) { const t = occ[cell]; if (t === Infinity) continue;
-        const gc = cell % P.gridCols, gr = (cell - gc) / P.gridCols;
-        for (const [dx, dy] of offs) { const x = gc + dx, y = gr + dy;
-          if (x < 0 || y < 0 || x >= P.gridCols || y >= G.rows) continue;
-          const c2 = y * P.gridCols + x; if (t < T[c2]) T[c2] = t; } }
-      const order = []; for (let cell = 0; cell < n; cell++) if (T[cell] < Infinity) order.push(cell);
-      _rv = { dots, key, T, order };
-    }
-    RV = _rv;
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  }
-  const one = (a, L, k, h) => {
-    const m = markOf(a, L, k, h); if (!m) return;
-    if (RV && m[7] && RV.T[snap(m[0], m[1], m[2]).cell] < Infinity) return;   // the image takes the cells the dust would sit in
-    text(...m);
+    text(symOf(s, k, L), x, y, sz, L, fi, s, false, hashK(k, L, 5));
   };
   if (G) {
     // grid: marks drawn in time order (the dust first), so the latest moment of the voice in a cell wins it — the
@@ -2286,7 +2218,6 @@ function drawMarks(ctx, dots, W, fg, t0, t1, pop) {
     dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) { const t = a[k + 3]; if (t <= t0 || t > t1) continue;
       const h = hashK(k, L); if (h < keep) sel.push({ t, L, k, h }); } });
     sel.sort((p, q) => p.t - q.t);
-    if (RV) { ctx.globalAlpha = 1; for (const cell of RV.order) if (RV.T[cell] > t0 && RV.T[cell] <= t1) tile(cell); }
     for (const m of sel) one(dots[m.L], m.L, m.k, m.h);
   } else dots.forEach((a, L) => {
     for (let k = 0; k < a.length; k += 4) {
@@ -2836,20 +2767,8 @@ function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' :
   $('soundOnly').style.display = P.colorMode === 'sound' || P.colorMode === 'highlight' ? '' : 'none'; $('formsOnly').style.display = P.mode === 'forms' ? '' : 'none';
   $('chladniOnly').style.display = P.mode === 'chladni' ? '' : 'none';
   $('gridOnly').style.display = P.ipaGrid ? '' : 'none'; $('sizeOnly').style.display = P.ipaGrid ? 'none' : '';
-  $('symOnly').style.display = customSyms() ? '' : 'none'; $('revealOnly').style.display = P.imgReveal ? '' : 'none'; }
+  $('symOnly').style.display = customSyms() ? '' : 'none'; }
 syncPanels();
-// image reveal: choose / remove the image (kept in IndexedDB, restored on load)
-function revealUI() { $('revealName').textContent = revealImg ? `${revealImg.name} · ${revealImg.w} × ${revealImg.h}` : 'No image yet.'; }
-async function setRevealImage(blob, name, save = true) {
-  let bmp; try { bmp = await createImageBitmap(blob); } catch (e) { alert('Could not read that image.'); return; }
-  revealImg = { bmp, w: bmp.width, h: bmp.height, id: ++revealSeq, name: name || 'image' };
-  if (save) imgStore.put({ blob, name: revealImg.name }).catch(e => console.warn('image not stored', e));
-  revealUI(); redrawPoster();
-}
-$('btnRevealImg').onclick = () => $('revealFile').click();
-$('revealFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setRevealImage(f, f.name); };
-$('btnRevealClear').onclick = () => { revealImg = null; revealSeq++; imgStore.clear().catch(() => {}); revealUI(); redrawPoster(); };
-imgStore.get().then(r => { if (r && r.blob && !revealImg) setRevealImage(r.blob, r.name, false); }).catch(() => {});
 
 // ---------------------------------------------------------------- looks (named presets) + remembered settings
 // A look lists some params; choosing it sets only those. Voices and the variation number aren't params, so
