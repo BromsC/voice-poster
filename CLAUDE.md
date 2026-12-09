@@ -54,7 +54,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 
 ## Versions
 - https://bromsc.github.io/voice-poster/ — current (index.html = v12)
-- https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell
+- https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell. Custom mark symbols (typed characters, by sound group or mixed). Image reveal: an uploaded image (own IndexedDB `voice-poster-image`) shows in the cells within Reveal distance of the marks
 - https://bromsc.github.io/voice-poster/v11-chladni.html — organism "Chladni": free-edged plate (Rayleigh–Ritz modes), voice harmonics excite resonances, sand physics
 - https://bromsc.github.io/voice-poster/v10-captions.html — Whisper transcripts with word timing, captions while playing, 3-colour particles (pitch / loudness) with themes
 - https://bromsc.github.io/voice-poster/v9-ipa-mix.html — IPA marks draw from the whole chart (phonetic spread), colour per symbol, transcript words in the mix
