@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Shape · calibrate</title>
+<style>
+:root { --paper: #F7F5F0; --ink: #1d1d1b; --mute: #8a877f; --line: #dcd8cf; --bad: #b3261e; --good: #2f6b3a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 12px/1.45 ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 22px 22px 60px; }
+h1 { font-size: 16px; margin: 0 0 2px; }
+h2 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); margin: 22px 0 8px; font-weight: 600; }
+p.sub { color: var(--mute); margin: 0 0 14px; max-width: 760px; }
+a { color: inherit; }
+#drop { border: 1px dashed #bdb8ad; padding: 22px; text-align: center; color: var(--mute); cursor: pointer; }
+#drop.over { border-color: var(--ink); color: var(--ink); }
+#prog { height: 3px; background: var(--line); margin: 8px 0; }
+#prog > div { height: 100%; width: 0; background: var(--ink); }
+.status { color: var(--mute); min-height: 1.4em; }
+button, select { font: inherit; color: inherit; background: #fff; border: 1px solid #cfcac0; padding: 5px 9px; cursor: pointer; border-radius: 0; }
+button:hover { border-color: var(--ink); }
+table { border-collapse: collapse; font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; }
+th, td { padding: 2px 8px 2px 0; text-align: right; white-space: nowrap; vertical-align: middle; }
+th { color: var(--mute); font-weight: normal; border-bottom: 1px solid var(--line); }
+td.l, th.l { text-align: left; }
+.big { font-size: 22px; font-weight: 600; }
+.good { color: var(--good); } .bad { color: var(--bad); }
+.cards { display: flex; gap: 28px; flex-wrap: wrap; }
+.cards > div { min-width: 210px; }
+textarea { width: 100%; max-width: 640px; height: 150px; font: 11px/1.4 ui-monospace, Menlo, monospace; background: #fff; border: 1px solid #cfcac0; padding: 8px; }
+canvas.thumb { display: block; background: var(--paper); border: 1px solid var(--line); }
+#mat { image-rendering: pixelated; border: 1px solid var(--line); }
+.row { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voice Shape · calibration and uniqueness</h1>
+  <p class="sub">Drop many recordings named <code>speaker_take.ext</code> (for example <code>anna_1.wav</code>, <code>anna_2.m4a</code>, <code>ben_1.wav</code>).
+    Each file goes through the same analysis and simulation as the <a href="./">poster page</a>. You get the cohort μ/σ for
+    <code>CONFIG.COHORT</code>, and whether the shapes tell speakers apart. Nothing is uploaded; everything runs in this browser.</p>
+
+  <div id="drop">Drop audio files here or click to choose</div>
+  <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.m4a,.ogg" multiple hidden>
+  <div id="prog"><div></div></div>
+  <div class="status" id="status"></div>
+  <div class="row"><label>Stills use</label>
+    <select id="cohortSel"><option value="new">the cohort measured here</option><option value="config">CONFIG.COHORT (current)</option></select>
+    <button id="redo">Recompute</button><button id="report">Download report JSON</button></div>
+
+  <div id="out"></div>
+</main>
+
+<script type="module">
+import { CONFIG } from './config.js';
+import { createAnalyser, analyseFrame, frameAt, frameCount, fileFloor, createFingerprint, fpAdd, fpEstimate, FP_KEYS } from './dsp.js';
+import { renderStill, stillPoints, slicedWasserstein, median, spearman } from './form.js';
+
+const C = CONFIG, $ = id => document.getElementById(id);
+const CONFIG_COHORT = JSON.parse(JSON.stringify(C.COHORT));
+const COHORT_KEYS = ['cpp', 'mfcc1', 'mfcc2', 'mfcc3', 'mfcc4'];
+const files = [];          // { name, speaker, take, dur, frames, raw, est, E, pts, F }
+let ctx = null, busy = false, lastReport = null;
+
+const parseName = n => {
+  const base = n.replace(/\.[^.]+$/, ''), i = base.lastIndexOf('_');
+  return i > 0 ? { speaker: base.slice(0, i), take: base.slice(i + 1) } : { speaker: base, take: '1' };
+};
+function mono(buf) {
+  const n = buf.length, x = new Float32Array(n), nc = buf.numberOfChannels;
+  for (let c = 0; c < nc; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / nc; }
+  return x;
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+async function addFiles(list) {
+  if (busy) return;
+  busy = true;
+  ctx = ctx || new AudioContext({ sampleRate: C.SR });
+  const todo = [...list].filter(f => !files.some(g => g.name === f.name));
+  const bar = $('prog').firstElementChild;
+  let done = 0;
+  for (const file of todo) {
+    $('status').textContent = `analysing ${file.name} (${done + 1}/${todo.length})…`;
+    let buf;
+    try { buf = await ctx.decodeAudioData(await file.arrayBuffer()); }
+    catch (e) { $('status').textContent = `could not decode ${file.name}`; done++; continue; }
+    const x = mono(buf), n = frameCount(x.length), an = createAnalyser({ floor: fileFloor(x) }), fb = new Float64Array(C.FRAME), frames = new Array(n);
+    for (let k = 0; k < n; k++) {
+      frames[k] = analyseFrame(frameAt(x, k, fb), an);
+      if (k % 400 === 399) { bar.style.width = (100 * (done + k / n) / todo.length).toFixed(1) + '%'; await tick(); }
+    }
+    const fp = createFingerprint(); for (const f of frames) fpAdd(fp, f);
+    files.push({ name: file.name, ...parseName(file.name), dur: x.length / C.SR, frames, est: fpEstimate(fp) });
+    done++;
+    bar.style.width = (100 * done / todo.length).toFixed(1) + '%';
+    await tick();
+  }
+  files.sort((a, b) => (a.speaker + '\u0000' + a.take).localeCompare(b.speaker + '\u0000' + b.take));
+  busy = false;
+  await compute();
+}
+
+/** μ/σ of the per-speaker means (each speaker's takes averaged first, so many takes don't outweigh one). */
+function measureCohort() {
+  const bySpk = new Map();
+  for (const f of files) (bySpk.get(f.speaker) || bySpk.set(f.speaker, []).get(f.speaker)).push(f);
+  const groups = bySpk.size >= 2 ? [...bySpk.values()] : files.map(f => [f]);
+  const out = { provisional: false };
+  for (const k of COHORT_KEYS) {
+    const v = groups.map(g => g.reduce((s, f) => s + f.est.raw[k], 0) / g.length).filter(Number.isFinite);
+    const mu = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, v.length - 1));
+    out[k] = { mu: +mu.toFixed(2), sigma: +Math.max(sd, 0.01).toFixed(2) };
+  }
+  return { cohort: out, n: groups.length, bySpeaker: bySpk.size >= 2 };
+}
+
+async function compute() {
+  if (!files.length) return;
+  const { cohort, n, bySpeaker } = measureCohort();
+  const use = $('cohortSel').value === 'new' && n >= 2 ? cohort : CONFIG_COHORT;
+  C.COHORT = use;                                   // this page only: stills and u's with the chosen cohort
+  const bar = $('prog').firstElementChild;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    $('status').textContent = `simulating stills ${i + 1}/${files.length}…`;
+    const fp = createFingerprint(); for (const fr of f.frames) fpAdd(fp, fr);
+    f.est = fpEstimate(fp);
+    f.E = renderStill(f.frames);
+    f.pts = stillPoints(f.E);
+    f.F = { ...f.E.F };
+    bar.style.width = (100 * (i + 1) / files.length).toFixed(1) + '%';
+    await tick();
+  }
+  // pairwise distances
+  $('status').textContent = 'comparing shapes…'; await tick();
+  const m = files.length, SW = Array.from({ length: m }, () => new Float64Array(m)), FD = Array.from({ length: m }, () => new Float64Array(m));
+  const within = [], between = [], fdAll = [], swAll = [];
+  for (let a = 0; a < m; a++) for (let b = a + 1; b < m; b++) {
+    const sw = slicedWasserstein(files[a].pts, files[b].pts, 64);
+    const fd = Math.sqrt(FP_KEYS.reduce((s, k) => s + (files[a].F[k] - files[b].F[k]) ** 2, 0));
+    SW[a][b] = SW[b][a] = sw; FD[a][b] = FD[b][a] = fd;
+    (files[a].speaker === files[b].speaker ? within : between).push(sw);
+    fdAll.push(fd); swAll.push(sw);
+  }
+  const ratio = within.length && between.length ? median(within) / median(between) : NaN;
+  const rho = fdAll.length >= 3 ? spearman(fdAll, swAll) : NaN;
+  lastReport = {
+    cohort, cohortFrom: bySpeaker ? `${n} speakers (takes averaged per speaker)` : `${n} files`, stillsUse: use === cohort ? 'measured cohort' : 'CONFIG.COHORT',
+    ratio, rho, medianWithin: median(within), medianBetween: median(between), pairsWithin: within.length, pairsBetween: between.length,
+    files: files.map(f => ({ name: f.name, speaker: f.speaker, take: f.take, dur: +f.dur.toFixed(2), voicedSec: +f.est.voicedSec.toFixed(2), N: f.E.N,
+      raw: Object.fromEntries(Object.entries(f.est.raw).map(([k, v]) => [k, Number.isFinite(v) ? +v.toFixed(3) : null])),
+      u: Object.fromEntries(FP_KEYS.map(k => [k, +f.F[k].toFixed(3)])) })),
+  };
+  render(SW, within, between);
+  $('status').textContent = `${files.length} files · ${new Set(files.map(f => f.speaker)).size} speakers`;
+}
+
+const fmt = (v, d = 2) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(d));
+function render(SW) {
+  const R = lastReport;
+  const okR = R.ratio < 0.5, okRho = R.rho > 0.6;
+  let h = '<h2>Result</h2><div class="cards">';
+  h += `<div><div class="big ${Number.isFinite(R.ratio) ? (okR ? 'good' : 'bad') : ''}">${fmt(R.ratio, 3)}</div>within / between speaker shape distance<br><span class="status">median of ${R.pairsWithin} same-speaker pairs ÷ median of ${R.pairsBetween} pairs · target &lt; 0.5</span></div>`;
+  h += `<div><div class="big ${Number.isFinite(R.rho) ? (okRho ? 'good' : 'bad') : ''}">${fmt(R.rho, 3)}</div>Spearman ρ, fingerprint distance vs shape distance<br><span class="status">all pairs · target &gt; 0.6</span></div>`;
+  h += `<div><div class="big">${fmt(R.medianWithin, 4)} / ${fmt(R.medianBetween, 4)}</div>median sliced Wasserstein (poster widths)<br><span class="status">64 projections · stills use ${R.stillsUse}</span></div>`;
+  h += '</div>';
+  if (!R.pairsWithin) h += '<p class="status">Add a second take of at least one speaker to get the within-speaker distance.</p>';
+
+  h += `<h2>CONFIG.COHORT · from ${R.cohortFrom}</h2>`;
+  const json = JSON.stringify(R.cohort, null, 2).replace(/"(\w+)":/g, '$1:').replace(/\n\s+(mu|sigma)/g, ' $1').replace(/\n\s+\}/g, ' }');
+  h += `<textarea id="cohortJson" readonly>COHORT: ${json},</textarea><div class="row"><button id="copy">Copy</button><span class="status">paste over COHORT in docs/shape/config.js</span></div>`;
+
+  // raw features against the fixed bounds
+  h += '<h2>Raw features against the fixed bounds</h2><table><tr><th class="l">feature</th><th>bounds</th><th>min</th><th>median</th><th>max</th><th>at 0</th><th>at 1</th></tr>';
+  const B = C.BOUNDS, keyRaw = { f0: 'f0', f0iqr: 'f0iqr', dF: 'dF', tilt: 'tilt', cent: 'cent', rate: 'rate' };
+  for (const k of FP_KEYS) {
+    const v = files.map(f => f.est.raw[k]).filter(Number.isFinite), u = files.map(f => f.est.run[k]).filter(Number.isFinite);
+    const s = [...v].sort((a, b) => a - b), lo0 = u.filter(x => x <= 0.001).length, hi1 = u.filter(x => x >= 0.999).length;
+    const bounds = keyRaw[k] ? (k === 'f0' ? '60–500 Hz' : `${B[k][0]} – ${B[k][1]}`) : 'cohort z';
+    const warn = (lo0 + hi1) > files.length / 3 ? ' class="bad"' : '';
+    h += `<tr><td class="l">${k}</td><td>${bounds}</td><td>${fmt(s[0])}</td><td>${fmt(median(s))}</td><td>${fmt(s[s.length - 1])}</td><td${warn}>${lo0}</td><td${warn}>${hi1}</td></tr>`;
+  }
+  h += '</table><p class="status">"at 0 / at 1": files whose u is clamped at a bound. If many are, the bound doesn\'t fit these voices.</p>';
+
+  // per file
+  h += '<h2>Files</h2><table><tr><th class="l">still</th><th class="l">speaker</th><th class="l">take</th><th>s</th><th>voiced s</th><th>N</th>' + FP_KEYS.map(k => `<th>${k}</th>`).join('') + '</tr>';
+  files.forEach((f, i) => {
+    h += `<tr><td class="l"><canvas class="thumb" id="th${i}" width="84" height="119"></canvas></td><td class="l">${esc(f.speaker)}</td><td class="l">${esc(f.take)}</td><td>${fmt(f.dur, 1)}</td><td>${fmt(f.est.voicedSec, 1)}</td><td>${f.E.N}</td>` + FP_KEYS.map(k => `<td>${fmt(f.F[k])}</td>`).join('') + '</tr>';
+  });
+  h += '</table><p class="status">u values are the fingerprint that formed the still (after the prior blend).</p>';
+
+  h += '<h2>Shape distance matrix</h2><canvas id="mat"></canvas><p class="status">darker = closer · files in the order above, grouped by speaker</p>';
+  $('out').innerHTML = h;
+  $('copy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText($('cohortJson').value); $('copy').textContent = 'Copied'; };
+  files.forEach((f, i) => thumb($('th' + i), f));
+  matrix($('mat'), SW);
+}
+const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function thumb(cv, f) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, s = C.BODY * W;
+  g.fillStyle = C.PAPER; g.fillRect(0, 0, W, H);
+  for (const q of f.E.pts) { g.fillStyle = q.tri.bg; g.fillRect(W / 2 + q.x * s - 0.8, H / 2 - q.y * s - 1.1, 1.6, 2.2); }
+}
+function matrix(cv, SW) {
+  const m = files.length, cell = Math.max(4, Math.min(16, Math.floor(480 / m)));
+  cv.width = cv.height = m * cell;
+  const g = cv.getContext('2d');
+  let mx = 0; for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) mx = Math.max(mx, SW[a][b]);
+  for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) {
+    const t = mx > 0 ? SW[a][b] / mx : 0, v = Math.round(40 + 205 * t);
+    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(b * cell, a * cell, cell, cell);
+  }
+  g.strokeStyle = '#d0473d'; g.lineWidth = 1;
+  for (let i = 1; i < m; i++) if (files[i].speaker !== files[i - 1].speaker) {
+    g.beginPath(); g.moveTo(i * cell + 0.5, 0); g.lineTo(i * cell + 0.5, m * cell); g.moveTo(0, i * cell + 0.5); g.lineTo(m * cell, i * cell + 0.5); g.stroke();
+  }
+}
+
+const drop = $('drop');
+drop.addEventListener('click', () => $('fileIn').click());
+$('fileIn').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); });
+$('redo').addEventListener('click', () => { if (!busy) compute(); });
+$('cohortSel').addEventListener('change', () => { if (!busy) compute(); });
+$('report').addEventListener('click', () => {
+  if (!lastReport) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(lastReport, null, 1)], { type: 'application/json' }));
+  a.download = 'voice-shape-calibration.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+window.voiceShapeCalibrate = { files, report: () => lastReport, busy: () => busy };
+</script>
+</body>
+</html>

@@ -52,8 +52,22 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
   Each organism is one module (`vp_core/forms.py`, ...); add it to `MODE_MODULES`/`_load_pkg` in poster.py, `PORTED` in studio.py
   and `MODULES` in bundle.py. Module imports: `from . import x` with an `op('vp_x').module` fallback (TD Text DATs).
 
+## Voice Shape (`docs/shape/`)
+- Separate tool, built from scratch (not a copy of the poster versions): a voice becomes a 2D point cloud of highlight
+  boxes with IPA / geometric glyphs. Not part of the `v<N>` chain: the "index.html is always the newest version" rule and
+  the `#verSel` menu don't apply to it, and it doesn't touch `docs/index.html`, `docs/v*.html` or `docs/voicestore.js`.
+- Spec, and the table of every deviation from it: `tools/shape/SPEC.md` (keep section 10 updated). All constants live in
+  `docs/shape/config.js`. No `Math.random` / seeded RNG anywhere in `docs/shape/`; no presets; settings in localStorage
+  `voice-shape:settings` only.
+- Tests (all must pass before every push; Playwright ones run real-time, ~2 min total): `node --test tools/shape/`
+- Contact sheet (6 synthetic speakers x whisper / normal / shout, or `--files a.wav ...`): `node tools/shape/render.js out.png`
+  (don't commit the PNG).
+- `docs/shape/calibrate.html`: drop `speaker_take.ext` recordings -> `CONFIG.COHORT` JSON, within/between ratio, Spearman rho.
+  COHORT is provisional (synthetic voices) until Caspar runs it on real recordings.
+
 ## Versions
 - https://bromsc.github.io/voice-poster/ — current (index.html = v13)
+- https://bromsc.github.io/voice-poster/shape/ — Voice Shape (separate tool, `docs/shape/`): point cloud of highlight boxes + IPA glyphs; speaker sets the form, the moment moves it. Calibration: https://bromsc.github.io/voice-poster/shape/calibrate.html
 - https://bromsc.github.io/voice-poster/v13-outline.html — Outline: a smooth line (white by default) around the shape, traced when the voice has finished (also in PNG / video). 3 colours as highlights (box + complementary symbol). Gradient highlights: each box a 2-point gradient from its moment to the voice a little later.
 - https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell. Custom mark symbols (typed characters, by sound group or mixed).
 - https://bromsc.github.io/voice-poster/v11-chladni.html — organism "Chladni": free-edged plate (Rayleigh–Ritz modes), voice harmonics excite resonances, sand physics

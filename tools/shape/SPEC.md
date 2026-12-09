@@ -343,3 +343,8 @@ Every change from sections 0–9, with the reason. Constants are in `docs/shape/
 | preview | portrait A-format | 1 : √2 at screen size (A4/A3/A2 differ by < 0.03 %) | |
 | live/file parity test | features match | compares the F0 median of voiced frames and the fingerprint u's before the prior blend (`run`) | |
 | contact sheet | whisper / normal / shout | the same synthetic take at −45 / −25 / −10 dBFS (voiced throughout; the synth has no true whisper) | |
+| calibrate: cohort | μ/σ for c1–c4 and CPP | μ/σ over speakers: each speaker's takes are averaged first (per file if there is only one speaker); σ ≥ 0.01 | σ should be the spread between people, not between takes; many takes of one person shouldn't outweigh others |
+| calibrate: stills | final still per file | by default the stills use the cohort measured from the dropped files (switch to `CONFIG.COHORT` in the page) | the ratio and ρ should describe the cohort you are about to paste |
+| calibrate: fingerprint distance | — | Euclidean distance between the 11 u's that formed each still (after the prior blend) | |
+| calibrate: extra | — | min / median / max of every raw feature against its fixed bound, and how many files clamp at 0 or 1; a distance matrix; report JSON download | to see whether a bound fits real voices (e.g. `cent`) |
+| tests | — | `pages.test.mjs`: the poster page loads with fresh, saved and broken settings, renders a still and exports; calibrate.html runs on 3 speakers × 2 takes. `browser.mjs`: shared Playwright + static-server helper | "must load headlessly with no page errors" as a test |
