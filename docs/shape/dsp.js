@@ -37,6 +37,7 @@ export function makeFFT(n) {
 
 // ------------------------------------------------------------------------------------------------ fixed tables
 const fft = makeFFT(N);
+const CPP_M = Math.round(C.CPP_FMAX / (SR / N)), fftCPP = makeFFT(2 * CPP_M);   // CPP band 0-12 kHz = 512 bins
 const HANN = new Float64Array(N);
 for (let i = 0; i < N; i++) HANN[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
 let _w2 = 0; for (let i = 0; i < N; i++) _w2 += HANN[i] * HANN[i];
@@ -238,7 +239,7 @@ function formants(x12, st) {
 export function createAnalyser({ floor = null } = {}) {
   return {
     k: -1, floor: floor == null ? null : Math.max(C.FLOOR_MIN, floor), liveLevels: floor == null ? [] : null,
-    re: new Float64Array(N), im: new Float64Array(N), P: new Float64Array(NB),
+    re: new Float64Array(N), im: new Float64Array(N), P: new Float64Array(NB), cr: new Float64Array(2 * CPP_M), ci: new Float64Array(2 * CPP_M),
     logs: [new Float64Array(NB), new Float64Array(NB), new Float64Array(NB)],   // log spectra, ring of FLUX_LAG + 1
     x16: new Float64Array(N16), x12: new Float64Array(N12), lpcBuf: new Float64Array(LW), lpcA: new Float64Array(C.LPC_ORDER + 1),
     yd: new Float64Array(400), ydp: new Float64Array(400),
@@ -267,15 +268,19 @@ export function analyseFrame(frame, st) {
   fft(re, im);
   for (let i = 0; i < NB; i++) P[i] = (re[i] * re[i] + im[i] * im[i]) * PSCALE;
   // band energies, centroid
-  let eTot = 0, e500 = 0, e1k = 0, e3k = 0, eA = 0, eB = 0, mag = 0, magF = 0, lsum = 0;
+  let eTot = 0, e500 = 0, e1k = 0, e3k = 0, eA = 0, eB = 0, mag = 0, magF = 0, lsum = 0, pMax = 0;
   for (let i = K50; i <= K12K; i++) {
-    const p = P[i]; eTot += p; lsum += Math.log(p + 1e-14);
+    const p = P[i]; eTot += p; lsum += Math.log(p + 1e-14); if (p > pMax) pMax = p;
     if (i >= K500) e500 += p; if (i >= K1K) e1k += p; if (i >= K3K) e3k += p;
     if (i < K1K) eB += p; else if (i <= K5K) eA += p;
     const m = Math.sqrt(p); mag += m; magF += m * i * BIN;
   }
-  out.cent = mag > 0 ? magF / mag : 0;
-  out.centBark = bark(out.cent);
+  out.cent = mag > 0 ? magF / mag : 0;       // Hz, every bin (sound classes: a fricative is noise)
+  // fingerprint centroid, MFCC and CPP only see the top SPEC_RANGE_DB of each frame's spectrum: bins further down are
+  // clamped (or left out), so room noise under that range doesn't change them and they don't depend on the level
+  const rng = 10 ** (-C.SPEC_RANGE_DB / 10), pThr = pMax * rng;
+  { let m0 = 0, m1 = 0; for (let i = K50; i <= K12K; i++) if (P[i] >= pThr) { const m = Math.sqrt(P[i]); m0 += m; m1 += m * i * BIN; }
+    out.centBark = bark(m0 > 0 ? m1 / m0 : out.cent); }
   out.hf500 = eTot > 0 ? e500 / eTot : 0;
   out.hf1k = eTot > 0 ? e1k / eTot : 0;
   out.hf3k = eTot > 0 ? e3k / eTot : 0;
@@ -284,7 +289,9 @@ export function analyseFrame(frame, st) {
   { const nn = K12K - K50 + 1, am = (eTot + 1e-14 * nn) / nn; out.flat = Math.exp(lsum / nn) / am; }
   // MFCC c1..c4
   const lm = st.lm || (st.lm = new Float64Array(C.MEL_BANDS));
-  for (let b = 0; b < C.MEL_BANDS; b++) { let s = 0; const f = MEL[b]; for (let j = 0; j < f.ks.length; j++) s += P[f.ks[j]] * f.ws[j]; lm[b] = Math.log(s + 1e-12); }
+  let lmMax = -Infinity;
+  for (let b = 0; b < C.MEL_BANDS; b++) { let s = 0; const f = MEL[b]; for (let j = 0; j < f.ks.length; j++) s += P[f.ks[j]] * f.ws[j]; lm[b] = Math.log(s + 1e-30); if (lm[b] > lmMax) lmMax = lm[b]; }
+  { const lo = lmMax - C.SPEC_RANGE_DB * Math.LN10 / 10; for (let b = 0; b < C.MEL_BANDS; b++) if (lm[b] < lo) lm[b] = lo; }
   out.mfcc = DCT.map(row => { let s = 0; for (let m = 0; m < C.MEL_BANDS; m++) s += row[m] * lm[m]; return s; });
   // spectral flux (log magnitude, SuperFlux max filter on the frame FLUX_LAG back). Bins are clamped at the
   // noise floor (+3 dB, spread over the bins): gating, so room noise and digital silence give no flux.
@@ -300,17 +307,21 @@ export function analyseFrame(frame, st) {
     sf /= K12K - K50 + 1;
   }
   out.sf = sf;
-  // CPP: cepstrum of the dB spectrum, peak in 2-16.7 ms above a regression line over 1-20 ms
-  for (let i = 0; i < NB; i++) { re[i] = 10 * Math.log10(P[i] + 1e-14); im[i] = 0; }
-  for (let i = NB; i < N; i++) { re[i] = re[N - i]; im[i] = 0; }
-  fft(re, im);
+  // CPP: cepstrum of the dB spectrum 0-12 kHz (even extension, 1024 points), peak in 2-16.7 ms above a regression
+  // line over 1-20 ms. Band-limited so the device's anti-alias roll-off above ~20 kHz doesn't change the value.
   {
-    const q0 = Math.round(C.CPP_FIT[0] * SR), q1 = Math.round(C.CPP_FIT[1] * SR);
+    const M = CPP_M, L2 = 2 * M, cr = st.cr, ci = st.ci, QS = L2 * SR / N;   // quefrency bins per second
+    let dMax = -Infinity;
+    for (let i = 0; i <= M; i++) { cr[i] = 10 * Math.log10(P[i] + 1e-30); ci[i] = 0; if (cr[i] > dMax) dMax = cr[i]; }
+    for (let i = 0; i <= M; i++) if (cr[i] < dMax - C.SPEC_RANGE_DB) cr[i] = dMax - C.SPEC_RANGE_DB;
+    for (let i = M + 1; i < L2; i++) { cr[i] = cr[L2 - i]; ci[i] = 0; }
+    fftCPP(cr, ci);
+    const q0 = Math.round(C.CPP_FIT[0] * QS), q1 = Math.round(C.CPP_FIT[1] * QS);
     let sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
-    const cdb = q => 20 * Math.log10(Math.abs(re[q] / N) + 1e-9);
+    const cdb = q => 20 * Math.log10(Math.abs(cr[q] / L2) + 1e-9);
     for (let q = q0; q <= q1; q++) { const y = cdb(q); sx += q; sy += y; sxx += q * q; sxy += q * y; n++; }
     const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), icpt = (sy - slope * sx) / n;
-    const p0 = Math.round(C.CPP_Q[0] * SR), p1 = Math.round(C.CPP_Q[1] * SR);
+    const p0 = Math.round(C.CPP_Q[0] * QS), p1 = Math.round(C.CPP_Q[1] * QS);
     let best = p0, bv = -1e9;
     for (let q = p0; q <= p1; q++) { const y = cdb(q); if (y > bv) { bv = y; best = q; } }
     out.cpp = bv - (slope * best + icpt);

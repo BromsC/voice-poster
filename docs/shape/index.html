@@ -76,7 +76,7 @@ input[type=range] { width: 130px; }
 
   <section>
     <h2>Export</h2>
-    <div class="row"><button id="expPng" disabled>PNG 300 dpi</button><button id="expSvg" disabled>SVG</button></div>
+    <div class="row"><button id="expPng">PNG 300 dpi</button><button id="expSvg">SVG</button></div>
     <div class="status" id="expStatus"></div>
   </section>
 
@@ -91,7 +91,7 @@ input[type=range] { width: 130px; }
 import { CONFIG } from './config.js';
 import { createAnalyser, analyseFrame, frameAt, frameCount, fileFloor, FP_KEYS, stToHz } from './dsp.js';
 import { createEngine, planFile, finishFile, renderStill, formParams, stillHash } from './form.js';
-import { ALL_IPA, GEO, VOWEL_TABLE, VLFRIC_LOW, VLFRIC_MID, VDFRIC, NASALS, PLOSIVES, OTHER } from './look.js';
+import { ALL_IPA, GEO, VOWEL_TABLE, VLFRIC_LOW, VLFRIC_MID, VDFRIC, NASALS, PLOSIVES, OTHER, ipaGlyph, geoGlyph } from './look.js';
 
 const C = CONFIG, $ = id => document.getElementById(id);
 const KEY = 'voice-shape:settings', LOG = new URLSearchParams(location.search).has('log');
@@ -160,41 +160,125 @@ async function checkFonts() {
   st.fontsReady = true;
   st.glyphReport = missing.length ? `${all.length - missing.length}/${all.length} glyphs covered; dropped: ${missing.join(' ')}` : `all ${all.length} glyphs covered (Charis SIL + Noto Sans Symbols 2)`;
 }
-const glyphOf = q => { const g = S.glyphs === 'geo' ? q.geo : q.ipa; return st.glyphMap[g] ?? g; };
+const glyphOf = (q, mode = S.glyphs) => { const g = mode === 'geo' ? q.geo : q.ipa; return st.glyphMap[g] ?? g; };
 
 // ------------------------------------------------------------------------------------------------ drawing
-/** Draw the poster into a 2D context of W x H pixels (preview, PNG export). Batched by colour. */
-function drawPoster(g, W, H, E, { glyphs = S.glyphs, colour = S.colour, alpha = true } = {}) {
-  g.save();
-  g.fillStyle = C.PAPER; g.fillRect(0, 0, W, H);
-  if (!E || !E.pts.length) { g.restore(); return; }
-  const em = C.EM * W, bh = C.BOX_H * em, sc = C.BODY * W, cx = W / 2, cy = H / 2, k = E.k;
-  const fadeIn = Math.round(C.FADE_IN_S / C.DT), fadeOut = Math.round(C.FADE_OUT_S / C.DT);
-  const groupsBg = new Map(), groupsFg = new Map(), fading = [];
+/** Boxes of the poster at W x H pixels, grouped by colour (shared by the preview, PNG and SVG). */
+function layoutPoster(W, H, E, { glyphs = S.glyphs, colour = S.colour, alpha = true } = {}) {
+  const em = C.EM * W, bh = C.BOX_H * em, sc = C.BODY * W, cx = W / 2, cy = H / 2;
+  const L = { W, H, em, bh, bg: new Map(), fg: new Map(), fading: [] };
+  if (!E || !E.pts.length) return L;
+  const k = E.k, fadeIn = Math.round(C.FADE_IN_S / C.DT), fadeOut = Math.round(C.FADE_OUT_S / C.DT);
   for (const q of E.pts) {
     let a = 1;
     if (alpha && !E.still) {
       if (k - q.born < fadeIn) a = Math.max(0.05, (k - q.born + 1) / fadeIn);
       if (q.retire >= 0) a *= Math.max(0, 1 - (k - q.retire) / fadeOut);
     }
+    if (a <= 0) continue;
     const col = colour === 'triad' ? q.tri : q.cont;
-    const ipa = st.glyphMap[q.ipa] ?? q.ipa, gl = glyphs === 'none' ? '' : glyphOf(q);
+    const ipa = st.glyphMap[q.ipa] ?? q.ipa, gl = glyphs === 'none' ? '' : glyphOf(q, glyphs);
     const bw = ((st.adv[glyphs === 'none' ? ipa : gl] ?? 0.5) + C.BOX_PAD) * em;
-    const x = cx + q.x * sc, y = cy - q.y * sc;
-    const item = { x, y, bw, gl, col };
-    if (a < 1) { item.a = a; fading.push(item); continue; }
-    (groupsBg.get(col.bg) || groupsBg.set(col.bg, []).get(col.bg)).push(item);
-    if (gl) (groupsFg.get(col.fg) || groupsFg.set(col.fg, []).get(col.fg)).push(item);
+    const it = { x: cx + q.x * sc, y: cy - q.y * sc, bw, gl, col, mid: (st.mid[gl] ?? 0.25) * em };
+    if (a < 1) { it.a = a; L.fading.push(it); continue; }
+    (L.bg.get(col.bg) || L.bg.set(col.bg, []).get(col.bg)).push(it);
+    if (gl) (L.fg.get(col.fg) || L.fg.set(col.fg, []).get(col.fg)).push(it);
   }
-  for (const [bg, items] of groupsBg) { g.fillStyle = bg; for (const it of items) g.fillRect(it.x - it.bw / 2, it.y - bh / 2, it.bw, bh); }
-  g.font = `${em}px ${C.FONT_STACK}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  const mid = gl => (st.mid[gl] ?? 0.25) * em;
-  for (const [fg, items] of groupsFg) { g.fillStyle = fg; for (const it of items) g.fillText(it.gl, it.x, it.y + mid(it.gl)); }
-  for (const it of fading) {
+  return L;
+}
+/** Draw the poster into a 2D context of W x H pixels (preview, PNG export): every box, then every glyph, batched by colour. */
+function drawPoster(g, W, H, E, opts) {
+  const L = layoutPoster(W, H, E, opts), bh = L.bh;
+  g.save();
+  g.fillStyle = C.PAPER; g.fillRect(0, 0, W, H);
+  for (const [bg, items] of L.bg) { g.fillStyle = bg; for (const it of items) g.fillRect(it.x - it.bw / 2, it.y - bh / 2, it.bw, bh); }
+  g.font = `${L.em}px ${C.FONT_STACK}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  for (const [fg, items] of L.fg) { g.fillStyle = fg; for (const it of items) g.fillText(it.gl, it.x, it.y + it.mid); }
+  for (const it of L.fading) {
     g.globalAlpha = it.a; g.fillStyle = it.col.bg; g.fillRect(it.x - it.bw / 2, it.y - bh / 2, it.bw, bh);
-    if (it.gl) { g.fillStyle = it.col.fg; g.fillText(it.gl, it.x, it.y + mid(it.gl)); }
+    if (it.gl) { g.fillStyle = it.col.fg; g.fillText(it.gl, it.x, it.y + it.mid); }
   }
   g.restore();
+}
+
+// ------------------------------------------------------------------------------------------------ export
+const MM = { A4: [210, 297], A3: [297, 420], A2: [420, 594] };
+const baseName = () => 'voice-shape_' + (st.mode === 'file' && st.file ? st.file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-') : 'live') + '_' + S.format;
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+let CRC;
+function crc32(b) {
+  if (!CRC) { CRC = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c; } }
+  let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+/** Insert a pHYs chunk (dots per metre) after IHDR so print software reads the PNG as 300 dpi. */
+async function pngWithDpi(blob, dpi) {
+  const b = new Uint8Array(await blob.arrayBuffer());
+  for (let o = 8; o + 8 <= b.length;) {           // already has pHYs?
+    const len = (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0, type = String.fromCharCode(...b.subarray(o + 4, o + 8));
+    if (type === 'pHYs') return blob;
+    if (type === 'IDAT') break;
+    o += 12 + len;
+  }
+  const ppm = Math.round(dpi / 0.0254), ch = new Uint8Array(21), dv = new DataView(ch.buffer);
+  dv.setUint32(0, 9); ch.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); ch[16] = 1;
+  dv.setUint32(17, crc32(ch.subarray(4, 17)));
+  return new Blob([b.subarray(0, 33), ch, b.subarray(33)], { type: 'image/png' });
+}
+/** PNG: the poster REDRAWN at the format's 300 dpi size (not upscaled). */
+async function exportPNG() {
+  if (!st.E || !st.E.pts.length) { $('expStatus').textContent = 'Nothing to export yet.'; return; }
+  const [W, H] = C.FORMATS[S.format];
+  $('expStatus').textContent = `drawing ${W} × ${H} px…`;
+  await new Promise(r => setTimeout(r, 20));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  drawPoster(cv.getContext('2d'), W, H, st.E);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  cv.width = cv.height = 0;
+  if (!blob) { $('expStatus').textContent = 'The browser could not encode the PNG (too large?).'; return; }
+  download(await pngWithDpi(blob, 300), baseName() + '.png');
+  $('expStatus').textContent = `PNG ${S.format} · ${W} × ${H} px · 300 dpi`;
+}
+const FONT_FILES = {
+  latin: ['Charis SIL', 'fonts/charis-sil-latin-400-normal.woff2', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+  ext: ['Charis SIL', 'fonts/charis-sil-latin-ext-400-normal.woff2', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'],
+  greek: ['Charis SIL', 'fonts/charis-sil-greek-400-normal.woff2', 'U+0370-03FF'],
+  geo: ['Noto Sans Symbols 2', 'fonts/noto-sans-symbols-2-geometric-400-normal.woff2', 'U+25A0-25FF'],
+};
+const fontFileOf = cp => (cp >= 0x25a0 && cp <= 0x25ff ? 'geo' : cp >= 0x370 && cp <= 0x3ff ? 'greek' : cp <= 0xff ? 'latin' : 'ext');
+async function b64(url) {
+  const b = new Uint8Array(await (await fetch(url)).arrayBuffer()); let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** SVG: one rect per box and one <text> per glyph, grouped by colour; only the font files the glyphs use, embedded. */
+async function exportSVG() {
+  if (!st.E || !st.E.pts.length) { $('expStatus').textContent = 'Nothing to export yet.'; return; }
+  const [W, H] = C.FORMATS[S.format], [mw, mh] = MM[S.format], L = layoutPoster(W, H, st.E), r = v => +v.toFixed(2);
+  const used = new Set();
+  for (const items of L.fg.values()) for (const it of items) for (const ch of it.gl) used.add(fontFileOf(ch.codePointAt(0)));
+  for (const it of L.fading) if (it.gl) for (const ch of it.gl) used.add(fontFileOf(ch.codePointAt(0)));
+  $('expStatus').textContent = 'embedding fonts…';
+  let faces = '';
+  try {
+    for (const key of used) { const [fam, url, range] = FONT_FILES[key]; faces += `@font-face{font-family:"${fam}";src:url(data:font/woff2;base64,${await b64(url)}) format("woff2");unicode-range:${range}}\n`; }
+  } catch (e) { $('expStatus').textContent = 'Could not load the font files for the SVG.'; return; }
+  const out = [`<?xml version="1.0" encoding="UTF-8"?>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${mw}mm" height="${mh}mm" viewBox="0 0 ${W} ${H}">`,
+    `<style>\n${faces}text{font-family:${C.FONT_STACK};font-size:${r(L.em)}px;text-anchor:middle}</style>`,
+    `<rect width="${W}" height="${H}" fill="${C.PAPER}"/>`];
+  const rect = it => `<rect x="${r(it.x - it.bw / 2)}" y="${r(it.y - L.bh / 2)}" width="${r(it.bw)}" height="${r(L.bh)}"/>`;
+  const text = it => `<text x="${r(it.x)}" y="${r(it.y + it.mid)}">${esc(it.gl)}</text>`;
+  for (const [bg, items] of L.bg) out.push(`<g fill="${bg}">${items.map(rect).join('')}</g>`);
+  for (const [fg, items] of L.fg) out.push(`<g fill="${fg}">${items.map(text).join('')}</g>`);
+  for (const it of L.fading) out.push(`<g opacity="${r(it.a)}"><g fill="${it.col.bg}">${rect(it)}</g>${it.gl ? `<g fill="${it.col.fg}">${text(it)}</g>` : ''}</g>`);
+  out.push('</svg>');
+  download(new Blob([out.join('\n')], { type: 'image/svg+xml' }), baseName() + '.svg');
+  $('expStatus').textContent = `SVG ${S.format} · ${mw} × ${mh} mm · ${st.E.pts.length} boxes`;
 }
 
 let P5 = null, posterW = 0, posterH = 0;
@@ -381,6 +465,8 @@ $('dbgToggle').addEventListener('click', () => { S.debug = !S.debug; save(); syn
 $('liveStart').addEventListener('click', startLive);
 $('liveFreeze').addEventListener('click', freezeLive);
 $('liveClear').addEventListener('click', clearLive);
+$('expPng').addEventListener('click', exportPNG);
+$('expSvg').addEventListener('click', exportSVG);
 $('filePlay').addEventListener('click', () => (st.file && st.file.playing ? (stopPlayback(), renderFileStill()) : play()));
 $('fileStill').addEventListener('click', renderFileStill);
 const drop = $('drop');
@@ -409,7 +495,9 @@ function updateDebug() {
     h += `<tr><td class="k">onset</td><td class="v">${o && f.k - o.frame < 30 ? '●' : '·'}</td><td class="k">${o ? 'prom ' + fmt(o.prom) : ''}</td></tr>`;
     h += `<tr><td class="k">F1–F4</td><td class="v" colspan="2">${f.F.map(v => (v ? v.toFixed(0) : '–')).join(' ')}</td></tr>`;
     h += `<tr><td class="k">flat</td><td class="v">${fmt(f.flat, 3)}</td><td class="k">cent ${fmt(f.cent, 0)} Hz</td></tr>`;
-    h += `<tr><td class="k">class</td><td class="v">${f.cls}</td><td class="k"></td></tr>`;
+    const cls = f.cls === 'silence' ? 'other' : f.cls, F1 = f.F[0] || (E ? E.lastVowel[0] : 500);
+    const gl = S.glyphs === 'geo' ? geoGlyph(cls) : ipaGlyph({ cls, F1, F2: f.F[1], cent: f.cent, info: f.clsInfo, i: E ? E.emitted : 0, fpScalar: E ? E.F.f0 + E.F.dF : 1 });
+    h += `<tr><td class="k">class</td><td class="v">${f.cls}</td><td class="k">glyph <span style="font:14px ${C.FONT_STACK.replace(/"/g, "'")}">${S.glyphs === 'none' ? '–' : (st.glyphMap[gl] ?? gl)}</span></td></tr>`;
   } else h += '<tr><td class="k">no input</td></tr>';
   h += '</table>';
   if (E) {
@@ -450,7 +538,7 @@ Object.assign(window.voiceShape, {
     return analyseBuffer(b, name, x);
   },
   stillHash: () => (st.E ? stillHash(st.E) : null),
-  drawPoster, startLive, stopLive, freezeLive, play, renderFileStill,
+  drawPoster, layoutPoster, exportPNG, exportSVG, startLive, stopLive, freezeLive, play, renderFileStill,
 });
 </script>
 </body>
