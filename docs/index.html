@@ -61,6 +61,7 @@
       <h1>Voice → Poster</h1>
       <select id="verSel" title="Earlier versions, to compare">
         <option value="index.html">Current</option>
+        <option value="v14-stack.html">v14 stack</option>
         <option value="v13-outline.html">v13 outline</option>
         <option value="v12-grid.html">v12 grid</option>
         <option value="v11-chladni.html">v11 chladni</option>
@@ -133,6 +134,7 @@
       <select data-p="mode">
         <option value="growth">Branching — the voice grows like roots / coral</option>
         <option value="bloom">Colonies — each phrase blooms like a cell</option>
+        <option value="stack">Colony stack — each phrase blooms on top of the ones before</option>
         <option value="bodies">Bodies — soft folded volumes</option>
         <option value="fungus">Fungus / flower — grows out from a clear centre</option>
         <option value="shell">Shell / horn — 3D, travels through space</option>
@@ -165,6 +167,15 @@
       <input type="range" data-p="pitchAmp" min="0" max="3" step="0.01" value="1">
       <label>Width (loudness) <span class="val"></span></label>
       <input type="range" data-p="weight" min="0.1" max="3" step="0.01" value="1">
+      </div>
+      <div id="stackOnly" style="display:none">
+      <p class="sub" style="margin:12px 0 0">Colony stack</p>
+      <label>Overlap (touching ← → on top of each other) <span class="val"></span></label>
+      <input type="range" data-p="stOverlap" min="0" max="1" step="0.01" value="0.45">
+      <label>Wander (stays centred ← → follows the melody) <span class="val"></span></label>
+      <input type="range" data-p="stWander" min="0" max="1" step="0.01" value="0.5">
+      <label>Size difference between colonies <span class="val"></span></label>
+      <input type="range" data-p="stSpread" min="0" max="1" step="0.01" value="0.5">
       </div>
       <div id="chladniOnly" style="display:none">
       <p class="sub" style="margin:12px 0 0">Chladni plate</p>
@@ -391,7 +402,12 @@
         <option value="light">Black on white</option>
         <option value="dark">White on black</option>
         <option value="auto">Auto — low voice = dark</option>
+        <option value="custom">Custom colour</option>
       </select>
+      <div id="customTone" style="display:none">
+        <div class="swatches"><label>background<input type="color" data-p="bgColor" value="#2a3fd6"></label><label id="inkWrap">ink<input type="color" data-p="inkColor" value="#f4f1ea"></label></div>
+        <label class="inline"><input type="checkbox" data-p="inkAuto" checked> Ink follows the background (black or white)</label>
+      </div>
       <label>Grain density <span class="val"></span></label>
       <input type="range" data-p="density" min="0.1" max="3" step="0.01" value="1">
       <label>Grain size <span class="val"></span></label>
@@ -491,20 +507,72 @@
     </fieldset>
 
     <fieldset>
-      <legend>Outline</legend>
-      <label class="inline"><input type="checkbox" data-p="outline"> Outline — a smooth line around the shape, traced when the voice has finished</label>
+      <legend>Outline &amp; shape</legend>
+      <label class="inline"><input type="checkbox" data-p="outline"> Outline — a smooth closed line around the shape</label>
       <div id="outlineOnly" style="display:none">
-        <label>Line width <span class="val"></span></label>
-        <input type="range" data-p="outlineWidth" min="0.5" max="15" step="0.1" value="4">
-        <label>Distance from the shape <span class="val"></span></label>
+        <label class="inline"><input type="checkbox" data-p="outlineLive" checked> Live — the line follows the shape while it plays</label>
+        <div id="traceOnly">
+        <label>Trace time after the voice ends (s, 0 = at once) <span class="val"></span></label>
+        <input type="range" data-p="outlineDraw" min="0" max="5" step="0.1" value="1.6">
+        </div>
+        <label>Shapes</label>
+        <select data-p="outlineSplit">
+          <option value="auto">Auto — one per colony in Colony stack, else one</option>
+          <option value="whole">One shape around everything</option>
+          <option value="phrase">One per phrase (between pauses)</option>
+        </select>
+        <label>The line runs</label>
+        <select data-p="outlineFit">
+          <option value="auto">Auto — through the outer boxes with highlights / grid, else around</option>
+          <option value="around">Around the marks (at the distance below)</option>
+          <option value="centres">Through the centres of the outer marks / boxes</option>
+        </select>
+        <label>Distance from the shape (around) <span class="val"></span></label>
         <input type="range" data-p="outlineGap" min="0" max="60" step="0.5" value="10">
         <label>Smoothness (every outer point ← → soft hull) <span class="val"></span></label>
         <input type="range" data-p="outlineSmooth" min="0" max="1" step="0.01" value="0.45">
+        <label>Simplify (the shape ← → a circle) <span class="val"></span></label>
+        <input type="range" data-p="outlineRound" min="0" max="1" step="0.01" value="0">
         <label>Ignore stray grain (small islands, lone dots) <span class="val"></span></label>
         <input type="range" data-p="outlineStray" min="0" max="1" step="0.01" value="0.35">
-        <label>Trace time after the voice ends (s, 0 = at once) <span class="val"></span></label>
-        <input type="range" data-p="outlineDraw" min="0" max="5" step="0.1" value="1.6">
+        <p class="sub" style="margin:12px 0 0">Line</p>
+        <label class="inline"><input type="checkbox" data-p="outlineLine" checked> Draw the line</label>
+        <label>Line width <span class="val"></span></label>
+        <input type="range" data-p="outlineWidth" min="0.5" max="15" step="0.1" value="4">
         <div class="swatches"><label>line colour<input type="color" data-p="outlineColor" value="#ffffff"></label></div>
+        <p class="sub" style="margin:12px 0 0">Fill — the closed line becomes a filled shape</p>
+        <select data-p="outlineFill">
+          <option value="none">No fill</option>
+          <option value="solid">Solid colour</option>
+          <option value="two">Gradient — two colours</option>
+          <option value="voice">Gradient — the voice's colours (start → end)</option>
+          <option value="three">Gradient — the 3-colour theme</option>
+        </select>
+        <div id="fillOnly" style="display:none">
+          <label>Where shapes overlap</label>
+          <select data-p="fillBool">
+            <option value="xor">Exclude — the overlap is cut out (boolean)</option>
+            <option value="union">Stack — the newer shape lies on top</option>
+          </select>
+          <div class="swatches" id="fillCols"><label>fill<input type="color" data-p="fillColor" value="#ff5a1f"></label><label id="fillCol2">to<input type="color" data-p="fillColor2" value="#2a3fd6"></label></div>
+          <div id="fillGrad">
+          <label>Gradient</label>
+          <select data-p="fillDir">
+            <option value="linear">Linear (direction below)</option>
+            <option value="radial">Radial — centre → edge (start → end of the voice)</option>
+          </select>
+          <label>Gradient direction (°) <span class="val"></span></label>
+          <input type="range" data-p="fillAngle" min="0" max="360" step="5" value="90">
+          </div>
+          <label>Fill opacity <span class="val"></span></label>
+          <input type="range" data-p="fillAlpha" min="0" max="1" step="0.01" value="1">
+          <label>The fill sits</label>
+          <select data-p="fillPos">
+            <option value="behind">Behind the marks</option>
+            <option value="over">Over the marks</option>
+          </select>
+        </div>
+        <label class="inline"><input type="checkbox" data-p="fillCut"> Marks only inside the shape (the overlaps cut them too)</label>
       </div>
     </fieldset>
 
@@ -947,17 +1015,68 @@ function simGrowth(F, seed, budget, dots) {
   }
 }
 
-// --- Organism 2: COLONIES — each phrase is a cell that blooms outward; the ring is the spectrum
-function simBloom(F, seed, budget, dots) {
-  const rng = mulberry32(seed), N = F.N, occ = makeOcc();
-  // phrases = voiced runs, merging short gaps
-  const phrases = []; let s0 = -1, gap = 0;
+// phrases = voiced runs, gaps of up to 8 frames (160 ms) merged — the Colonies' cells, the outline's "per phrase"
+function phraseRanges(F) {
+  if (F._phr) return F._phr;
+  const N = F.N, phrases = []; let s0 = -1, gap = 0;
   for (let i = 0; i <= N; i++) {
     const sil = i === N || F.silent[i];
     if (!sil) { if (s0 < 0) s0 = i; gap = 0; }
     else if (s0 >= 0 && (++gap > 8 || i === N)) { const e = i - gap + 1; if (e - s0 >= 4) phrases.push([s0, e]); s0 = -1; gap = 0; }
   }
-  const nuclei = phrases.map(([a, b]) => {
+  return (F._phr = phrases);
+}
+// Colony stack: every new colony is laid partly over the one before. Candidate spots on a ring around the previous
+// colony (distance = the radii × (1 − Overlap)) are scored: stay on the sheet (clear of the title and footer), don't
+// bury the older colonies, head where the voice goes (higher phrase → up, brighter → right; Wander) and keep the
+// whole stack balanced around the middle (1 − Wander). Sizes: √(phrase length) × loudness, scaled so the stack fits.
+function stackNuclei(F, phrases, rng) {
+  const N = F.N, n = phrases.length, ov = P.stOverlap, mean = (arr, a, b) => { let s = 0, c = 0;
+    for (let i = a; i < b; i++) if (!F.silent[i]) { s += arr[i]; c++; } return c ? s / c : 0; };
+  const info = phrases.map(([a, b]) => ({ a, b, loud: mean(F.loud, a, b), pit: mean(F.pitchN, a, b), br: mean(F.bright, a, b) }));
+  let R = info.map(o => Math.sqrt((o.b - o.a) / N) * (0.55 + 0.9 * o.loud));
+  const avg = R.reduce((x, y) => x + y, 0) / Math.max(1, n);
+  R = R.map(r => avg + (r - avg) * (0.2 + 1.6 * P.stSpread));
+  const sum2 = R.reduce((x, r) => x + r * r, 0) || 1, k0 = 0.3 * P.growth / Math.sqrt(sum2 * (1 - 0.55 * ov));
+  R = R.map(r => clamp(r * k0, 0.035, 0.34));
+  const out = [], inter = (d, r1, r2) => {                                // area of two overlapping circles
+    if (d >= r1 + r2) return 0; if (d <= Math.abs(r1 - r2)) return Math.PI * Math.min(r1, r2) ** 2;
+    const a1 = Math.acos(clamp((d * d + r1 * r1 - r2 * r2) / (2 * d * r1), -1, 1)), a2 = Math.acos(clamp((d * d + r2 * r2 - r1 * r1) / (2 * d * r2), -1, 1));
+    return r1 * r1 * (a1 - Math.sin(2 * a1) / 2) + r2 * r2 * (a2 - Math.sin(2 * a2) / 2); };
+  const X0 = 0.05, X1 = 0.95, Y0 = 0.2, Y1 = AR - 0.14;                   // free of the title (top) and the footer
+  let heading = rng() * Math.PI * 2;
+  info.forEach((o, k) => {
+    const r = R[k]; let best = null, bs = -Infinity;
+    if (k === 0) best = [0.5 + (rng() - 0.5) * 0.08, (Y0 + Y1) / 2 + (rng() - 0.5) * 0.08];
+    else {
+      const pr = out[k - 1], d = (pr.R + r) * (1 - ov), dp = o.pit - info[k - 1].pit, db = o.br - info[k - 1].br;
+      const want = Math.hypot(dp, db) > 0.02 ? Math.atan2(-dp, db) : heading + (rng() - 0.5);
+      let sx = 0, sy = 0, sw = 0; for (const q of out) { sx += q.x * q.R * q.R; sy += q.y * q.R * q.R; sw += q.R * q.R; }
+      for (let c = 0; c < 48; c++) {
+        const th = c / 48 * Math.PI * 2, x = pr.x + Math.cos(th) * d, y = pr.y + Math.sin(th) * d;
+        const off = Math.max(0, X0 - (x - r)) + Math.max(0, x + r - X1) + Math.max(0, Y0 - (y - r)) + Math.max(0, y + r - Y1);
+        let bury = 0; for (let j = 0; j < k - 1; j++) { const q = out[j]; bury += inter(Math.hypot(x - q.x, y - q.y), r, q.R) / (Math.PI * q.R * q.R); }
+        const cx = (sx + x * r * r) / (sw + r * r), cy = (sy + y * r * r) / (sw + r * r);
+        const sc = -8 * off / r - 1.5 * bury + P.stWander * Math.cos(th - want) - (1 - P.stWander) * 6 * Math.hypot(cx - 0.5, cy - (Y0 + Y1) / 2) + rng() * 0.2;
+        if (sc > bs) { bs = sc; best = [x, y]; heading = th; }
+      }
+    }
+    out.push({ a: o.a, b: o.b, R: r, x: best[0], y: best[1], rot: rng() * Math.PI * 2, dx: rng() - 0.5, dy: rng() - 0.5 });
+  });
+  // the finished stack is centred in the free area
+  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+  for (const q of out) { bx0 = Math.min(bx0, q.x - q.R); bx1 = Math.max(bx1, q.x + q.R); by0 = Math.min(by0, q.y - q.R); by1 = Math.max(by1, q.y + q.R); }
+  const sx = (X0 + X1 - bx0 - bx1) / 2, sy = (Y0 + Y1 - by0 - by1) / 2;
+  for (const q of out) { q.x += sx; q.y += sy; }
+  return out;
+}
+
+// --- Organism 2: COLONIES — each phrase is a cell that blooms outward; the ring is the spectrum
+// (stack = Colony stack: the same cells, each laid over the one before — see stackNuclei)
+function simBloom(F, seed, budget, dots, stack = false) {
+  const rng = mulberry32(seed), N = F.N, occ = makeOcc();
+  const phrases = phraseRanges(F);
+  const nuclei = stack ? stackNuclei(F, phrases, rng) : phrases.map(([a, b]) => {
     const R = clamp(Math.sqrt((b - a) / N) * 0.42 * P.growth, 0.03, 0.6);
     const pos = occ.emptiest(rng, 60); occ.add(pos[0], pos[1], 20);
     const edge = Math.min(pos[0], 1 - pos[0], pos[1], AR - pos[1]);
@@ -1859,18 +1978,26 @@ function seedFor(voices) {
   const key = voices.map(v => `${v.feat.N}|${v.feat.stats.medHz.toFixed(1)}|${v.feat.stats.rate.toFixed(2)}`).join('/');
   return (hashStr(key) ^ Math.imul(state.variation + 1, 2654435761)) >>> 0;
 }
-function tone(v) { const t = P.tone === 'auto' ? (v && v.feat.stats.medHz < 165 ? 'dark' : 'light') : P.tone; return TONES[t]; }
+let _custTone = null;
+function tone(v) {
+  if (P.tone === 'custom') {                                   // any background; ink = black / white by contrast, or picked
+    const bg = /^#[0-9a-f]{6}$/i.test(P.bgColor) ? P.bgColor : '#ffffff';
+    const fg = P.inkAuto ? (hexLab(bg)[0] < 55 ? TONES.dark.fg : TONES.light.fg) : P.inkColor;
+    if (!_custTone || _custTone.bg !== bg || _custTone.fg !== fg) _custTone = { bg, fg };
+    return _custTone;
+  }
+  const t = P.tone === 'auto' ? (v && v.feat.stats.medHz < 165 ? 'dark' : 'light') : P.tone; return TONES[t] || TONES.light; }
 
 const SIM_KEYS = ['layerAll', 'mode', 'growth', 'chaos', 'branch', 'maxBranches', 'seeds', 'scatter', 'avoid', 'pitchAmp', 'weight', 'density', 'dot', 'depth', 'contrast', 'rough', 'dust'];
 let simCache = { key: '', dots: null };
 function getDots() {
   const list = activeVoices();
-  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs') || k.startsWith('sh') || k.startsWith('fm') || k.startsWith('ch')));
+  const keys = SIM_KEYS.concat(Object.keys(P).filter(k => k.startsWith('sg') || k.startsWith('bd') || k.startsWith('fs') || k.startsWith('sh') || k.startsWith('fm') || k.startsWith('ch') || k.startsWith('st')));
   const key = JSON.stringify([keys.map(k => P[k]), state.variation, list.map(v => v.uid)]);
   if (simCache.key === key) return simCache.dots;
   const dots = makeDots(), seed = list.length ? seedFor(list) : 1, budget = 260000 * P.density / Math.max(1, list.length);
   chladniPlay = P.mode === 'chladni' && P.chExposure === 'final' ? makeDots() : null;
-  const sim = { growth: simGrowth, bloom: simBloom, bodies: simBodies, fungus: simFungus, shell: simShell, forms: simForms, chladni: simChladni, spectro: simSpectro }[P.mode];
+  const sim = { growth: simGrowth, bloom: simBloom, stack: (F, sd, bu, d) => simBloom(F, sd, bu, d, true), bodies: simBodies, fungus: simFungus, shell: simShell, forms: simForms, chladni: simChladni, spectro: simSpectro }[P.mode];
   list.forEach((v, k) => sim(v.feat, seed + k * 101, budget, dots));
   const rng = mulberry32(seed ^ 0xabc);                         // dust: sparse grain over the whole sheet
   for (let k = 0; k < 30000 * P.dust; k++) pushDot(dots, rng(), rng() * AR, 0.0009 * P.dot * (0.5 + rng()), 0, rng() * 0.5);
@@ -2082,7 +2209,7 @@ const pickSym = (dist, fi, h) => { const o = fi * dist.S, c = dist.cdf; let lo =
 // (Colour per symbol); highlight = light saturated box + the letter in the complementary colour
 function glyphPal(F, bg) {
   const key = [P.colorChroma, P.colorSymbol, bg].join('|');
-  if (!F._gp || F._gp.key !== key) F._gp = { key, map: new Map(), dark: bg === TONES.dark.bg };
+  if (!F._gp || F._gp.key !== key) F._gp = { key, map: new Map(), dark: hexLab(bg)[0] < 50 };
   return F._gp;
 }
 function symColors(F, gp, fi, s) {
@@ -2406,17 +2533,20 @@ function drawIpaLine(ctx, W, H, col, v, mx) {
   ctx.restore();
 }
 
-// ---------------------------------------------------------------- outline
-// A smooth line around the shape the voice has made, traced when the voice has finished. The visible marks (all the
-// grain, or the IPA marks that are drawn, at their grid cells) are counted on a raster of OL_RES cells across the
-// poster; lone grain far from the rest is dropped (Ignore stray grain); every marked cell grows by the Distance (exact
-// Euclidean distance transform — the line keeps that distance from the outermost points); a closing with the
-// Smoothness radius bridges the gaps and bays between the outer points; holes are filled and islands that are small
-// next to the largest part are dropped. The border of what is left is found with marching squares on a lightly blurred
-// mask (sub-cell precision) and smoothed without shrinking (Taubin). Worked out once per poster in poster units
-// (width = 1), so screen, PNG and video show the same line.
-const OL_RES = 300;
-let olCache = { key: '', loops: [] };
+// ---------------------------------------------------------------- outline & shape
+// A smooth closed line around the shape the voice has made — one around everything, or one per phrase (Colony stack:
+// one per colony). The visible marks (all the grain, or the IPA marks that are drawn, at their grid cells) are counted
+// on a raster (OL_RES cells across the poster, only around the marks); lone grain far from the rest is dropped (Ignore
+// stray grain); every marked cell grows by the Distance (exact Euclidean distance transform, so the line keeps that
+// distance from the outermost points) — or by nothing when the line runs through the centres of the outer marks /
+// boxes; a closing with the Smoothness radius bridges the gaps and bays between the outer points; holes are filled and
+// islands small next to the largest part dropped. The border of what is left is found with marching squares on a
+// lightly blurred mask and smoothed without shrinking (Taubin); Simplify low-passes it (Fourier) down to a circle.
+// While playing (Live) it is worked out again from the marks drawn so far, a few dozen times a second. The closed
+// line can be filled (solid / gradients); overlapping shapes are cut out where they overlap (even-odd), and can cut
+// the marks too.
+const OL_RES = 300, OL_LIVE_RES = 200, OL_NB = 2048;
+let olData = { key: '' };
 function edt2(src, nx, ny) {                       // squared distance (in cells) to the nearest cell with src = 1
   const INF = 1e20, d = new Float64Array(nx * ny), n = Math.max(nx, ny);
   const f = new Float64Array(n), o = new Float64Array(n), z = new Float64Array(n + 1), v = new Int32Array(n);
@@ -2434,68 +2564,95 @@ function edt2(src, nx, ny) {                       // squared distance (in cells
   for (let y = 0; y < ny; y++) { const r = y * nx; for (let x = 0; x < nx; x++) f[x] = d[r + x]; pass(nx); for (let x = 0; x < nx; x++) d[r + x] = o[x]; }
   return d;
 }
-function outlineLoops() {
-  const dots = getDots();
-  const key = [simCache.key, P.marks, P.ipaGrid, P.gridCols, P.gridGap, P.ipaSize, P.ipaDensity, P.outlineGap, P.outlineSmooth, P.outlineStray].join('|');
-  if (olCache.key === key) return olCache.loops;
-  // the visible marks, in poster units; r = half a mark (the line clears the boxes / letters, not only their centres)
-  let r = 0, last = null, lastT = -1, npts = 0;
+// the marks the outline is drawn around, grouped (one group, or one per phrase) and sorted by time (counting sort on
+// OL_NB time buckets), so "the marks drawn so far" is a prefix of each group
+function outlineData() {
+  const dots = getDots(), list = activeVoices();
+  const boxes = P.marks === 'ipa' && (P.ipaGrid || boxMode());
+  const fit = P.outlineFit === 'auto' ? (boxes ? 'centres' : 'around') : P.outlineFit;
+  const split = P.outlineSplit === 'auto' ? (P.mode === 'stack' ? 'phrase' : 'whole') : P.outlineSplit;
+  const key = [simCache.key, P.marks, P.ipaGrid, P.gridCols, P.gridGap, P.ipaSize, P.ipaDensity, fit, split, P.outlineGap].join('|');
+  if (olData.key === key) return olData;
   const G = P.marks === 'ipa' && P.ipaGrid ? (() => { const c = 1 / P.gridCols, rows = Math.max(1, Math.floor(AR / c));
     return { c, rows, oy: (AR - rows * c) / 2, b: c * (1 - P.gridGap) }; })() : null;
   const size = G ? G.b / 1.22 * 1000 : P.ipaSize, keep = P.marks === 'ipa' ? clamp(P.ipaDensity * 1.4 * (1.1 / size) ** 2, 0, 1) : 1;
-  if (P.marks === 'ipa') r = G ? G.b * 0.6 : size / 1000 * 0.62;
-  const loops = [];
-  olCache = { key, loops };
-  const res = OL_RES, D = (P.outlineGap / 1000 + r) * res, C = P.outlineSmooth * 0.14 * res, pad = Math.ceil(D + C) + 4;
-  const nx = res + 2 * pad, ny = Math.ceil(res * AR) + 2 * pad, NN = nx * ny, cnt = new Float32Array(NN);
-  dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) {
+  const r = P.marks === 'ipa' ? (G ? G.b * 0.6 : size / 1000 * 0.62) : 0;       // half a mark: the line clears the boxes
+  const D = fit === 'centres' ? 0 : P.outlineGap / 1000 + r;
+  // groups: frame → phrase (a gap belongs to the phrase before it)
+  let ng = 1, gOf = null, ranges = [[0, list.length ? list[0].feat.N : 1]], Nf = 1;
+  if (split === 'phrase' && list.length === 1) {
+    const F = list[0].feat, ph = phraseRanges(F); Nf = F.N;
+    if (ph.length > 1) { ng = ph.length; ranges = ph; gOf = new Int16Array(F.N);
+      for (let i = 0, k = 0; i < F.N; i++) { while (k < ng - 1 && i >= ph[k + 1][0]) k++; gOf[i] = k; } }
+  }
+  const NB = OL_NB, cnt = new Int32Array(ng * NB + 1);
+  const take = (fn) => dots.forEach((a, L) => { for (let k = 0; k < a.length; k += 4) {
     const t = a[k + 3]; if (t <= 1e-4 || (keep < 1 && hashK(k, L) >= keep)) continue;   // not the dust / Chladni plate edge
-    let x = a[k], y = a[k + 1];
-    if (G) { x = (clamp(Math.floor(x / G.c), 0, P.gridCols - 1) + 0.5) * G.c; y = G.oy + (clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1) + 0.5) * G.c; }
-    cnt[clamp(Math.floor(y * res) + pad, 0, ny - 1) * nx + clamp(Math.floor(x * res) + pad, 0, nx - 1)]++; npts++;
-    if (t > lastT) { lastT = t; last = [x, y]; }
+    const g = gOf ? gOf[Math.min(Nf - 1, Math.floor(t * Nf + 1e-6))] : 0;
+    fn(a[k], a[k + 1], g * NB + Math.min(NB - 1, Math.floor(t * NB)));
   } });
-  if (!npts) return loops;
-  // stray grain: a marked cell counts when its neighbourhood (±RN cells) holds enough marks, relative to the typical
-  // neighbourhood of a marked cell (median), so it works for 200 000 grains and for 2 000 IPA marks alike
-  const RN = 6, I = new Float64Array((nx + 1) * (ny + 1));
-  for (let y = 0; y < ny; y++) { let row = 0; for (let x = 0; x < nx; x++) { row += cnt[y * nx + x]; I[(y + 1) * (nx + 1) + x + 1] = I[y * (nx + 1) + x + 1] + row; } }
-  const box = (x, y) => { const x0 = Math.max(0, x - RN), x1 = Math.min(nx, x + RN + 1), y0 = Math.max(0, y - RN), y1 = Math.min(ny, y + RN + 1);
-    return I[y1 * (nx + 1) + x1] - I[y0 * (nx + 1) + x1] - I[y1 * (nx + 1) + x0] + I[y0 * (nx + 1) + x0]; };
-  const nb = [];
-  for (let i = 0; i < NN; i++) if (cnt[i]) nb.push(box(i % nx, (i / nx) | 0));
-  const sorted = Float64Array.from(nb).sort(), med = sorted[sorted.length >> 1] || 1, thr = Math.max(1, P.outlineStray * 0.3 * med);
+  take((x, y, q) => cnt[q + 1]++);
+  for (let q = 0; q < ng * NB; q++) cnt[q + 1] += cnt[q];
+  const n = cnt[ng * NB], X = new Float32Array(n), Y = new Float32Array(n), fill = cnt.slice();
+  take((x, y, q) => {
+    if (G) { x = (clamp(Math.floor(x / G.c), 0, P.gridCols - 1) + 0.5) * G.c; y = G.oy + (clamp(Math.floor((y - G.oy) / G.c), 0, G.rows - 1) + 0.5) * G.c; }
+    const i = fill[q]++; X[i] = x; Y[i] = y; });
+  return (olData = { key, X, Y, cum: cnt, ng, NB, D, ranges, final: [], ck: '', live: null });
+}
+// contour loops around points [s, e) of X / Y (poster units); D = how far the line stays out (poster units)
+function contourLoops(X, Y, s, e, D, res) {
+  const loops = []; if (e <= s) return loops;
+  const C = P.outlineSmooth * 0.14;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = s; i < e; i++) { const x = X[i], y = Y[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const pad = Math.ceil((D + C) * res) + 4, ox = Math.floor(x0 * res) - pad, oy = Math.floor(y0 * res) - pad;
+  const nx = Math.floor(x1 * res) - ox + pad + 1, ny = Math.floor(y1 * res) - oy + pad + 1, NN = nx * ny;
+  const cnt = new Float32Array(NN);
+  for (let i = s; i < e; i++) cnt[(Math.floor(Y[i] * res) - oy) * nx + Math.floor(X[i] * res) - ox]++;
+  // stray grain: a marked cell counts when its neighbourhood holds enough marks, relative to the typical neighbourhood
+  // of a marked cell (median) — works for 400 000 grains and for 2 000 IPA marks alike
+  const RN = Math.max(2, Math.round(0.02 * res)), W1 = nx + 1, I = new Float64Array(W1 * (ny + 1));
+  for (let y = 0; y < ny; y++) { let row = 0; for (let x = 0; x < nx; x++) { row += cnt[y * nx + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; } }
+  const nb = [], cells = [];
+  for (let i = 0; i < NN; i++) if (cnt[i]) { const x = i % nx, y = (i / nx) | 0;
+    const xa = Math.max(0, x - RN), xb = Math.min(nx, x + RN + 1), ya = Math.max(0, y - RN), yb = Math.min(ny, y + RN + 1);
+    nb.push(I[yb * W1 + xb] - I[ya * W1 + xb] - I[yb * W1 + xa] + I[ya * W1 + xa]); cells.push(i); }
+  const sorted = Float64Array.from(nb).sort(), thr = Math.max(1, P.outlineStray * 0.3 * (sorted[sorted.length >> 1] || 1));
   const solid = new Uint8Array(NN); let any = false;
-  for (let i = 0, j = 0; i < NN; i++) if (cnt[i]) { if (nb[j++] >= thr) { solid[i] = 1; any = true; } }
+  for (let j = 0; j < cells.length; j++) if (nb[j] >= thr) { solid[cells[j]] = 1; any = true; }
   if (!any) return loops;
   // grow by Distance + Smoothness, shrink back by Smoothness (= closing)
-  let d = edt2(solid, nx, ny); const out = new Uint8Array(NN), R2 = (D + C) ** 2;
-  for (let i = 0; i < NN; i++) out[i] = d[i] > R2 ? 1 : 0;
-  d = edt2(out, nx, ny); const C2 = C * C, mask = new Uint8Array(NN);
-  for (let i = 0; i < NN; i++) mask[i] = d[i] > C2 ? 1 : 0;
+  const Dc = D * res, Cc = C * res;
+  let d = edt2(solid, nx, ny); const mask = new Uint8Array(NN), R2 = (Dc + Cc) ** 2;
+  for (let i = 0; i < NN; i++) mask[i] = d[i] > R2 ? 1 : 0;                  // 1 = outside the grown shape
+  d = edt2(mask, nx, ny); const C2 = Cc * Cc;
+  for (let i = 0; i < NN; i++) mask[i] = d[i] > C2 ? 1 : 0;                  // 1 = inside the closed shape
   // fill holes (flood the outside from the border), then drop small islands
-  const lab = new Int32Array(NN), stack = [];
-  const flood = (seed, test, id) => { let n = 0; stack.length = 0; stack.push(seed); lab[seed] = id;
-    while (stack.length) { const i = stack.pop(); n++; const x = i % nx;
-      for (const j of [x > 0 ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx, i + nx]) if (j >= 0 && j < NN && !lab[j] && test(j)) { lab[j] = id; stack.push(j); } }
-    return n; };
-  for (let x = 0; x < nx; x++) for (const i of [x, NN - nx + x]) if (!mask[i] && !lab[i]) flood(i, j => !mask[j], -1);
-  for (let y = 0; y < ny; y++) for (const i of [y * nx, y * nx + nx - 1]) if (!mask[i] && !lab[i]) flood(i, j => !mask[j], -1);
-  const areas = [0]; for (let i = 0; i < NN; i++) if (lab[i] === 0) areas.push(flood(i, j => lab[j] === 0, areas.length));
-  const big = Math.max(...areas), minA = P.outlineStray * 0.12 * big;
-  const m = new Float32Array(NN);
+  const lab = new Int32Array(NN), stack = new Int32Array(NN);
+  const flood = (seed, id, want) => { let sp = 0, cnt2 = 0; stack[sp++] = seed; lab[seed] = id;
+    while (sp) { const i = stack[--sp]; cnt2++; const x = i % nx;
+      if (x > 0 && !lab[i - 1] && (want < 0 || mask[i - 1] === want)) { lab[i - 1] = id; stack[sp++] = i - 1; }
+      if (x < nx - 1 && !lab[i + 1] && (want < 0 || mask[i + 1] === want)) { lab[i + 1] = id; stack[sp++] = i + 1; }
+      if (i >= nx && !lab[i - nx] && (want < 0 || mask[i - nx] === want)) { lab[i - nx] = id; stack[sp++] = i - nx; }
+      if (i + nx < NN && !lab[i + nx] && (want < 0 || mask[i + nx] === want)) { lab[i + nx] = id; stack[sp++] = i + nx; } }
+    return cnt2; };
+  for (let x = 0; x < nx; x++) for (const i of [x, NN - nx + x]) if (!mask[i] && !lab[i]) flood(i, -1, 0);
+  for (let y = 0; y < ny; y++) for (const i of [y * nx, y * nx + nx - 1]) if (!mask[i] && !lab[i]) flood(i, -1, 0);
+  const areas = [0]; for (let i = 0; i < NN; i++) if (lab[i] === 0) areas.push(flood(i, areas.length, -1));
+  let big = 0; for (const v of areas) if (v > big) big = v;
+  const minA = P.outlineStray * 0.12 * big, m = new Float32Array(NN);
   for (let i = 0; i < NN; i++) m[i] = lab[i] > 0 && areas[lab[i]] >= minA ? 1 : 0;
   // light blur (binomial 1 4 6 4 1, both directions) → contour at 0.5
-  const tmp = new Float32Array(NN), K = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
-  for (let y = 0; y < ny; y++) for (let x = 2; x < nx - 2; x++) { const i = y * nx + x; tmp[i] = K[0] * m[i - 2] + K[1] * m[i - 1] + K[2] * m[i] + K[3] * m[i + 1] + K[4] * m[i + 2]; }
-  for (let y = 2; y < ny - 2; y++) for (let x = 0; x < nx; x++) { const i = y * nx + x; m[i] = K[0] * tmp[i - 2 * nx] + K[1] * tmp[i - nx] + K[2] * tmp[i] + K[3] * tmp[i + nx] + K[4] * tmp[i + 2 * nx]; }
-  // marching squares: contour points sit on cell edges (h = horizontal edge right of a sample, v = vertical edge below)
-  const hE = (x, y) => (y * nx + x) * 2, vE = (x, y) => (y * nx + x) * 2 + 1, adj = new Map();
-  const link = (a, b) => { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); };
+  const tmp = new Float32Array(NN), K0 = 1 / 16, K1 = 4 / 16, K2 = 6 / 16;
+  for (let y = 0; y < ny; y++) for (let x = 2; x < nx - 2; x++) { const i = y * nx + x; tmp[i] = K0 * (m[i - 2] + m[i + 2]) + K1 * (m[i - 1] + m[i + 1]) + K2 * m[i]; }
+  for (let y = 2; y < ny - 2; y++) for (let x = 0; x < nx; x++) { const i = y * nx + x; m[i] = K0 * (tmp[i - 2 * nx] + tmp[i + 2 * nx]) + K1 * (tmp[i - nx] + tmp[i + nx]) + K2 * tmp[i]; }
+  // marching squares: contour points sit on cell edges (id*2 = edge to the right of a sample, id*2+1 = edge below)
+  const n1 = new Int32Array(2 * NN).fill(-1), n2 = new Int32Array(2 * NN).fill(-1), used = [];
+  const link = (a, b) => { if (n1[a] < 0) { n1[a] = b; used.push(a); } else n2[a] = b; if (n1[b] < 0) { n1[b] = a; used.push(b); } else n2[b] = a; };
   for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
-    const i = y * nx + x, a = m[i] > 0.5, b = m[i + 1] > 0.5, c = m[i + nx + 1] > 0.5, e = m[i + nx] > 0.5;
-    const cs = a | b << 1 | c << 2 | e << 3; if (cs === 0 || cs === 15) continue;
-    const T = hE(x, y), Rt = vE(x + 1, y), Bm = hE(x, y + 1), Lf = vE(x, y), mid = (m[i] + m[i + 1] + m[i + nx + 1] + m[i + nx]) / 4 > 0.5;
+    const i = y * nx + x, a = m[i] > 0.5, b = m[i + 1] > 0.5, c = m[i + nx + 1] > 0.5, e2 = m[i + nx] > 0.5;
+    const cs = a | b << 1 | c << 2 | e2 << 3; if (cs === 0 || cs === 15) continue;
+    const T = i * 2, Rt = (i + 1) * 2 + 1, Bm = (i + nx) * 2, Lf = i * 2 + 1, mid = (m[i] + m[i + 1] + m[i + nx + 1] + m[i + nx]) / 4 > 0.5;
     switch (cs) {
       case 1: case 14: link(Lf, T); break;
       case 2: case 13: link(T, Rt); break;
@@ -2507,41 +2664,141 @@ function outlineLoops() {
       case 10: if (mid) { link(Lf, T); link(Rt, Bm); } else { link(T, Rt); link(Lf, Bm); } break;
     }
   }
-  const ptOf = id => {                             // where the blurred mask crosses 0.5 on that edge, in poster units
-    const k = id >> 1, x = k % nx, y = (k / nx) | 0, j = id & 1 ? k + nx : k + 1, f = clamp((0.5 - m[k]) / ((m[j] - m[k]) || 1e-9), 0, 1);
-    return id & 1 ? [(x - pad + 0.5) / res, (y + f - pad + 0.5) / res] : [(x + f - pad + 0.5) / res, (y - pad + 0.5) / res];
-  };
-  const seen = new Set();
-  for (const start of adj.keys()) {
-    if (seen.has(start)) continue;
-    const ids = [start]; seen.add(start); let prev = -1, cur = start;
-    for (;;) { const nx2 = adj.get(cur).find(q => q !== prev && !seen.has(q)); if (nx2 === undefined) break; seen.add(nx2); ids.push(nx2); prev = cur; cur = nx2; }
+  const seen = new Uint8Array(2 * NN), lx = X[e - 1], ly = Y[e - 1];      // the newest mark: the trace starts there
+  for (const start of used) {
+    if (seen[start]) continue;
+    const ids = [start]; seen[start] = 1; let prev = -1, cur = start;
+    for (;;) { const q = n1[cur] !== prev && !seen[n1[cur]] ? n1[cur] : n2[cur] >= 0 && n2[cur] !== prev && !seen[n2[cur]] ? n2[cur] : -1;
+      if (q < 0) break; seen[q] = 1; ids.push(q); prev = cur; cur = q; }
     if (ids.length < 8) continue;
-    let X = ids.map(id => ptOf(id)[0]), Y = ids.map(id => ptOf(id)[1]); const n = X.length;
+    const n = ids.length; let PX = new Float64Array(n), PY = new Float64Array(n);
+    ids.forEach((id, j) => { const k = id >> 1, x = k % nx, y = (k / nx) | 0, k2 = id & 1 ? k + nx : k + 1, f = clamp((0.5 - m[k]) / ((m[k2] - m[k]) || 1e-9), 0, 1);
+      PX[j] = (ox + x + (id & 1 ? 0 : f) + 0.5) / res; PY[j] = (oy + y + (id & 1 ? f : 0) + 0.5) / res; });
     for (let it = 0; it < 8; it++) for (const lam of [0.5, -0.53]) {   // Taubin smoothing (no shrinking)
-      const X2 = X.slice(), Y2 = Y.slice();
-      for (let i = 0; i < n; i++) { const a = (i + n - 1) % n, b = (i + 1) % n; X2[i] = X[i] + lam * ((X[a] + X[b]) / 2 - X[i]); Y2[i] = Y[i] + lam * ((Y[a] + Y[b]) / 2 - Y[i]); }
-      X = X2; Y = Y2;
+      const QX = PX.slice(), QY = PY.slice();
+      for (let i = 0; i < n; i++) { const a = i ? i - 1 : n - 1, b = i < n - 1 ? i + 1 : 0;
+        QX[i] = PX[i] + lam * ((PX[a] + PX[b]) / 2 - PX[i]); QY[i] = PY[i] + lam * ((PY[a] + PY[b]) / 2 - PY[i]); }
+      PX = QX; PY = QY;
     }
-    let area = 0; for (let i = 0; i < n; i++) { const b = (i + 1) % n; area += X[i] * Y[b] - X[b] * Y[i]; }
-    if (area < 0) { X.reverse(); Y.reverse(); }               // clockwise on the poster
-    // start the trace where the voice ended (the newest mark), else at the top
+    let area = 0; for (let i = 0; i < n; i++) { const b = (i + 1) % n; area += PX[i] * PY[b] - PX[b] * PY[i]; }
+    if (area < 0) { PX.reverse(); PY.reverse(); }                    // clockwise on the poster
+    if (P.outlineRound > 0) [PX, PY] = simplifyLoop(PX, PY, P.outlineRound);
     let s0 = 0, best = Infinity;
-    for (let i = 0; i < n; i++) { const q = last ? (X[i] - last[0]) ** 2 + (Y[i] - last[1]) ** 2 : Y[i]; if (q < best) { best = q; s0 = i; } }
-    X = X.slice(s0).concat(X.slice(0, s0)); Y = Y.slice(s0).concat(Y.slice(0, s0));
-    const len = new Float64Array(n + 1);
-    for (let i = 1; i <= n; i++) len[i] = len[i - 1] + Math.hypot(X[i % n] - X[i - 1], Y[i % n] - Y[i - 1]);
-    loops.push({ X, Y, len, total: len[n] });
+    for (let i = 0; i < PX.length; i++) { const q = (PX[i] - lx) ** 2 + (PY[i] - ly) ** 2; if (q < best) { best = q; s0 = i; } }
+    const L = PX.length, LX = new Float64Array(L), LY = new Float64Array(L), len = new Float64Array(L + 1);
+    for (let i = 0; i < L; i++) { LX[i] = PX[(i + s0) % L]; LY[i] = PY[(i + s0) % L]; }
+    for (let i = 1; i <= L; i++) len[i] = len[i - 1] + Math.hypot(LX[i % L] - LX[i - 1], LY[i % L] - LY[i - 1]);
+    loops.push({ X: LX, Y: LY, len, total: len[L] });
   }
   return loops;
 }
-// the outline into a canvas (W = poster width in that canvas' units); p = how much of it is traced (0..1)
-function drawOutline(ctx, W, p = 1) {
-  if (!P.outline || p <= 0 || !activeVoices().length) return;
-  const loops = outlineLoops(); if (!loops.length) return;
+// Simplify: resample by arc length, keep the lowest Fourier harmonics (s → 1: fewer; at 1 only the main circle)
+function simplifyLoop(PX, PY, s) {
+  const n = PX.length, M = Math.max(128, n), cum = new Float64Array(n + 1);
+  for (let i = 1; i <= n; i++) cum[i] = cum[i - 1] + Math.hypot(PX[i % n] - PX[i - 1], PY[i % n] - PY[i - 1]);
+  const zx = new Float64Array(M), zy = new Float64Array(M);
+  for (let j = 0, i = 0; j < M; j++) { const L = j / M * cum[n]; while (i < n - 1 && cum[i + 1] < L) i++;
+    const f = (L - cum[i]) / ((cum[i + 1] - cum[i]) || 1), b = (i + 1) % n; zx[j] = PX[i] + (PX[b] - PX[i]) * f; zy[j] = PY[i] + (PY[b] - PY[i]) * f; }
+  const K = s >= 0.995 ? 1 : Math.max(1, Math.round(48 * (1 - s) ** 2)), co = [];
+  for (let k = -K; k <= K; k++) { let re = 0, im = 0;
+    for (let j = 0; j < M; j++) { const a = -2 * Math.PI * k * j / M, c = Math.cos(a), sn = Math.sin(a); re += zx[j] * c - zy[j] * sn; im += zx[j] * sn + zy[j] * c; }
+    co.push([k, re / M, im / M]); }
+  let keep = co;
+  if (s >= 0.995) { const p = co.find(c => c[0] === 1), q = co.find(c => c[0] === -1);   // a circle: centre + the stronger turn
+    keep = [co.find(c => c[0] === 0), Math.hypot(p[1], p[2]) >= Math.hypot(q[1], q[2]) ? p : q]; }
+  const OX = new Float64Array(M), OY = new Float64Array(M);
+  for (let j = 0; j < M; j++) { let x = 0, y = 0;
+    for (const [k, re, im] of keep) { const a = 2 * Math.PI * k * j / M, c = Math.cos(a), sn = Math.sin(a); x += re * c - im * sn; y += re * sn + im * c; }
+    OX[j] = x; OY[j] = y; }
+  return [OX, OY];
+}
+// the shapes at progress prog (1 = the whole voice): finished groups are worked out once at full resolution, the
+// group that is still growing again and again (live) at a lower one, as often as the time it takes allows
+function outlineShapes(prog) {
+  if (!activeVoices().length) return [];
+  const d = outlineData(), ck = [P.outlineSmooth, P.outlineStray, P.outlineRound].join('|');
+  if (d.ck !== ck) { d.ck = ck; d.final = []; d.live = null; }
+  const pb = prog >= 1 ? d.NB : Math.min(d.NB, Math.floor(prog * d.NB) + 1), shapes = [];
+  for (let g = 0; g < d.ng; g++) {
+    const s = d.cum[g * d.NB], e = d.cum[(g + 1) * d.NB], m = d.cum[g * d.NB + pb];
+    if (m <= s) continue;
+    let loops;
+    if (m >= e) loops = d.final[g] || (d.final[g] = contourLoops(d.X, d.Y, s, e, d.D, OL_RES));
+    else {
+      const lv = d.live, now = performance.now();
+      if (lv && lv.g === g && (lv.m === m || now - lv.at < lv.cost * 1.5)) loops = lv.loops;
+      else { loops = contourLoops(d.X, d.Y, s, m, d.D, OL_LIVE_RES); d.live = { g, m, loops, at: now, cost: performance.now() - now }; }
+    }
+    if (loops.length) shapes.push({ g, loops });
+  }
+  return shapes;
+}
+function shapePath(shapes, W) {
+  const path = new Path2D();
+  for (const { loops } of shapes) for (const { X, Y } of loops) {
+    path.moveTo(X[0] * W, Y[0] * W); for (let i = 1; i < X.length; i++) path.lineTo(X[i] * W, Y[i] * W); path.closePath(); }
+  return path;
+}
+const shapeRule = () => P.fillBool === 'xor' ? 'evenodd' : 'nonzero';
+// "marks only inside the shape" on screen: the background painted over everything outside the shapes (and over the
+// cut-out overlaps), kept as an image until the shapes change — cheaper than clipping the marks every frame
+let _cut = { sig: null, canvas: null };
+function cutMask(shapes, W, H, bg, dens) {
+  const sig = [W, H, bg, dens, shapeRule()].concat(shapes.map(s => s.loops)), o = _cut.sig;
+  if (o && o.length === sig.length && sig.every((v, i) => v === o[i])) return _cut.canvas;
+  const c = _cut.canvas || document.createElement('canvas'), cw = Math.round(W * dens), ch = Math.round(H * dens);
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const g = c.getContext('2d'); g.setTransform(dens, 0, 0, dens, 0, 0); g.globalCompositeOperation = 'copy';
+  g.fillStyle = bg; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.fill(shapePath(shapes, W), shapeRule());
+  _cut = { sig, canvas: c }; return c;
+}
+// the voice's colours for a gradient: the sound colour (CIELAB) averaged over 4 stretches of the phrase / voice
+function voiceStops(F, a, b) {
+  const key = [a, b, P.colorChroma].join('|'); F._vs = F._vs || new Map();
+  let st = F._vs.get(key); if (st) return st;
+  const ph = phonetics(F), fr = []; for (let i = a; i < b; i++) if (!F.silent[i]) fr.push(i);
+  if (!fr.length) for (let i = a; i < b; i++) fr.push(ph.near[i]);
+  st = [];
+  for (let q = 0; q < 4; q++) {
+    const lo = Math.floor(q * fr.length / 4), hi = Math.max(lo + 1, Math.floor((q + 1) * fr.length / 4));
+    let L = 0, A = 0, B = 0, c = 0; for (let j = lo; j < hi && j < fr.length; j++) { const i = fr[j]; L += ph.lab[i * 3]; A += ph.lab[i * 3 + 1]; B += ph.lab[i * 3 + 2]; c++; }
+    c = c || 1; const k = 1.35 * P.colorChroma, rgb = labRgb(clamp(L / c + 8, 45, 85), A / c * k, B / c * k);
+    st.push(`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`);
+  }
+  F._vs.set(key, st); return st;
+}
+function fillStyleFor(ctx, W, shape) {
+  const fm = P.outlineFill, v = activeVoices()[0];
+  let stops = fm === 'solid' ? [P.fillColor] : fm === 'two' ? [P.fillColor, P.fillColor2] : fm === 'three' ? threeCols() : null;
+  if (!stops) { const F = v.feat, d = olData, r = d.ng > 1 ? d.ranges[shape.g] : [0, F.N]; stops = voiceStops(F, r[0], r[1]); }
+  if (stops.length === 1) return stops[0];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, sx = 0, sy = 0, c = 0;
+  for (const { X, Y } of shape.loops) for (let i = 0; i < X.length; i++) { const x = X[i] * W, y = Y[i] * W;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; sx += x; sy += y; c++; }
+  let g;
+  if (P.fillDir === 'radial') { const cx = sx / c, cy = sy / c; let r = 1;
+    for (const { X, Y } of shape.loops) for (let i = 0; i < X.length; i++) r = Math.max(r, Math.hypot(X[i] * W - cx, Y[i] * W - cy));
+    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); }
+  else { const an = P.fillAngle * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const e = Math.abs((x1 - x0) / 2 * dx) + Math.abs((y1 - y0) / 2 * dy) || 1; g = ctx.createLinearGradient(cx - dx * e, cy - dy * e, cx + dx * e, cy + dy * e); }
+  stops.forEach((c2, i) => g.addColorStop(i / (stops.length - 1), c2));
+  return g;
+}
+// fill: in Exclude mode everything is clipped to the even-odd area of all shapes (overlaps cut out), then every shape
+// is filled in time order with its own colours (the newer on top)
+function drawShapeFill(ctx, W, shapes, alpha = 1) {
+  if (P.outlineFill === 'none' || !shapes.length || alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha = P.fillAlpha * alpha;
+  if (P.fillBool === 'xor' && shapes.length > 1) ctx.clip(shapePath(shapes, W), 'evenodd');
+  for (const sh of shapes) { ctx.fillStyle = fillStyleFor(ctx, W, sh); ctx.fill(shapePath([sh], W)); }
+  ctx.restore();
+}
+// the line; p = how much of it is traced (0..1)
+function drawShapeLine(ctx, W, shapes, p = 1) {
+  if (!P.outlineLine || p <= 0 || !shapes.length) return;
   ctx.save(); ctx.globalAlpha = 1; ctx.strokeStyle = P.outlineColor; ctx.lineWidth = Math.max(0.5, P.outlineWidth / 1000 * W);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
-  for (const { X, Y, len, total } of loops) {
+  for (const { loops } of shapes) for (const { X, Y, len, total } of loops) {
     const n = X.length, target = p * total;
     ctx.moveTo(X[0] * W, Y[0] * W);
     if (p >= 1) { for (let i = 1; i < n; i++) ctx.lineTo(X[i] * W, Y[i] * W); ctx.closePath(); continue; }
@@ -2554,21 +2811,25 @@ function drawOutline(ctx, W, p = 1) {
   }
   ctx.stroke(); ctx.restore();
 }
-// trace progress after the voice has finished (null = no trace running → the complete line)
+// trace progress after the voice has finished (only when the line isn't live; null = no trace running → complete)
 function outlineProgress() {
   const a = state.olAnim; if (!a) return 1;
   const q = (performance.now() - a.t0) / (P.outlineDraw * 1000);
   if (!(q < 1)) { state.olAnim = null; return 1; }
   return q < 0.5 ? 4 * q ** 3 : 1 - (-2 * q + 2) ** 3 / 2;            // ease in-out
 }
-const outlineMs = () => P.outline && P.outlineDraw > 0 ? P.outlineDraw * 1000 : 0;
+const outlineMs = () => P.outline && !P.outlineLive && P.outlineDraw > 0 ? P.outlineDraw * 1000 : 0;
 
 // full poster into any canvas context (used for PNG export)
 function renderFull(ctx, W, H) {
-  const list = activeVoices(), col = tone(list[0]);
+  const list = activeVoices(), col = tone(list[0]), shapes = P.outline ? outlineShapes(1) : null;
   ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
+  if (shapes && P.fillPos === 'behind') drawShapeFill(ctx, W, shapes);
+  if (shapes && P.fillCut) { ctx.save(); ctx.clip(shapePath(shapes, W), shapeRule()); }
   drawDots(ctx, getDots(), W, col.fg, -1, 1);
-  drawOutline(ctx, W, 1);
+  if (shapes && P.fillCut) ctx.restore();
+  if (shapes && P.fillPos === 'over') drawShapeFill(ctx, W, shapes);
+  if (shapes) drawShapeLine(ctx, W, shapes, 1);
   drawType(ctx, W, H, col, list[0], list.length ? seedFor(list) : 1);
 }
 
@@ -2657,7 +2918,7 @@ new p5(p => {
       win = P.glow > 0 ? 0.8 * P.glow / v.feat.durSec : 0;      // afterglow window ≈ 0.8 s × glow
     }
     const layerT = prog - win;                                    // the layer holds everything older than the afterglow
-    const key = simCache.key + col.fg + markKey() + (sandLive ? '|sand' : ''), lctx = layer.drawingContext;
+    const key = simCache.key + col.fg + col.bg + markKey() + (sandLive ? '|sand' : ''), lctx = layer.drawingContext;
     if (layerKey !== key || layerT < drawnT) { layer.clear(); drawnT = -1; layerKey = key; }   // restart layer
     if (playing && (P.trail > 0 || sandLive)) {                   // trail fade: erase a little of the old growth each frame
       lctx.save(); lctx.globalCompositeOperation = 'destination-out'; lctx.globalAlpha = (sandLive ? Math.max(P.trail, 0.9) : P.trail) * 0.06;
@@ -2669,15 +2930,19 @@ new p5(p => {
     const fi = v ? Math.min(v.feat.N - 1, Math.floor(prog * v.feat.N)) : 0;
     state.pulseV = (state.pulseV || 0) * 0.7 + (playing ? v.feat.loud[fi] : 0) * 0.3;
     const sc = 1 + P.pulse * state.pulseV * 0.05 + (playing ? P.zoom * 0.35 * (1 - prog) ** 2 : 0);
+    // the outline / shape: live while playing (or traced once the voice has finished)
+    const shapes = P.outline && (!state.playing || P.outlineLive) ? outlineShapes(playing ? prog : 1) : null;
+    const q = P.outline && !state.playing ? outlineProgress() : 1, cx = p.drawingContext;
     p.background(col.bg);
     p.push(); p.translate(W / 2, H / 2); p.scale(sc); p.translate(-W / 2, -H / 2);
+    if (shapes && P.fillPos === 'behind') drawShapeFill(cx, W, shapes, q);
     p.image(layer, 0, 0, W, H);
-    if (win > 0) drawDots(p.drawingContext, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
-    if (!state.playing && P.outline) {                            // the outline: traced once the voice has finished
-      const q = outlineProgress(); drawOutline(p.drawingContext, W, q);
-      if (q >= 1) p.noLoop();
-    }
+    if (win > 0) drawDots(cx, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
+    if (shapes && P.fillCut) cx.drawImage(cutMask(shapes, W, H, col.bg, p.pixelDensity()), 0, 0, W, H);
+    if (shapes && P.fillPos === 'over') drawShapeFill(cx, W, shapes, q);
+    if (shapes) drawShapeLine(cx, W, shapes, q);
     p.pop();
+    if (!state.playing && q >= 1) p.noLoop();
     if (playing && P.liveSpec) drawLiveSpec(p.drawingContext, W, H, col, v.feat, fi);
     drawType(p.drawingContext, W, H, col, list[0], list.length ? seedFor(list) : 1);
     if (playing && P.captions !== 'off') drawCaptions(p.drawingContext, W, H, col, v, v.feat.startSec + prog * v.feat.durSec, prog);
@@ -3013,7 +3278,11 @@ function syncPanels() { $('sgPanel').style.display = P.mode === 'spectro' ? '' :
   $('gridOnly').style.display = P.ipaGrid ? '' : 'none'; $('sizeOnly').style.display = P.ipaGrid ? 'none' : '';
   $('symOnly').style.display = customSyms() ? '' : 'none';
   $('gradAny').style.display = boxMode() ? '' : 'none'; $('gradOnly').style.display = P.gradBox ? '' : 'none';
-  $('outlineOnly').style.display = P.outline ? '' : 'none'; }
+  $('outlineOnly').style.display = P.outline ? '' : 'none'; $('traceOnly').style.display = P.outlineLive ? 'none' : '';
+  $('stackOnly').style.display = P.mode === 'stack' ? '' : 'none'; $('customTone').style.display = P.tone === 'custom' ? '' : 'none';
+  $('inkWrap').style.display = P.inkAuto ? 'none' : ''; $('fillOnly').style.display = P.outlineFill !== 'none' ? '' : 'none';
+  $('fillCols').style.display = P.outlineFill === 'solid' || P.outlineFill === 'two' ? '' : 'none';
+  $('fillCol2').style.display = P.outlineFill === 'two' ? '' : 'none'; $('fillGrad').style.display = P.outlineFill === 'solid' ? 'none' : ''; }
 syncPanels();
 
 // ---------------------------------------------------------------- looks (named presets) + remembered settings
@@ -3044,7 +3313,9 @@ const BUILTIN_LOOKS = [
   { name: 'Gradient highlight grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '', gradBox: true, gradSpan: 0.8, gradAngle: 90 } },
   { name: '3-colour highlight grid', settings: { marks: 'ipa', colorMode: 'three', threeBox: true, gradBox: false, ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '' } },
   { name: 'Symbol grid', settings: { marks: 'ipa', colorMode: 'highlight', ipaDensity: 1, ipaLine: true, ipaGrid: true, gridCols: 40, gridGap: 0.12, symSet: '●⌃◼︎⎮', symPick: 'sound', wordMix: 0, gradBox: false } },
-  { name: 'Outlined shape', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, tone: 'dark', marks: 'dots', colorMode: 'mono', outline: true, outlineColor: '#ffffff', outlineWidth: 4, outlineGap: 10 } },
+  { name: 'Outlined shape', settings: { mode: 'bodies', growth: 1.2, chaos: 1.6, tone: 'dark', marks: 'dots', colorMode: 'mono', outline: true, outlineColor: '#ffffff', outlineWidth: 4, outlineGap: 10, outlineFill: 'none', outlineLine: true, outlineRound: 0, fillCut: false } },
+  { name: 'Colony stack', settings: { mode: 'stack', growth: 1, chaos: 1, tone: 'dark', marks: 'dots', colorMode: 'mono', outline: true, outlineLive: true, outlineSplit: 'auto', outlineFit: 'auto', outlineGap: 10, outlineRound: 0, outlineLine: true, outlineColor: '#ffffff', outlineFill: 'voice', fillBool: 'xor', fillDir: 'radial', fillAlpha: 1, fillPos: 'behind', fillCut: false } },
+  { name: 'Boolean circles', settings: { mode: 'stack', growth: 1, tone: 'custom', bgColor: '#ece6da', inkAuto: true, marks: 'dots', colorMode: 'mono', outline: true, outlineLive: true, outlineSplit: 'auto', outlineFit: 'auto', outlineGap: 10, outlineRound: 1, outlineLine: false, outlineFill: 'solid', fillColor: '#2a3fd6', fillBool: 'xor', fillAlpha: 1, fillPos: 'behind', fillCut: true } },
   { name: 'IPA mono', settings: { marks: 'ipa', colorMode: 'mono', ipaSize: 12, ipaDensity: 1.5, ipaLine: true, ipaGrid: false, symSet: '' } },
   { name: 'Sound colour grain', settings: { marks: 'dots', colorMode: 'sound', ipaLine: true } },
   { name: 'Fungus curl', settings: { mode: 'fungus', growth: 1.5, chaos: 1, fsPetals: 2, fsDepth: 0.9, fsTwist: 1, tone: 'light' } },

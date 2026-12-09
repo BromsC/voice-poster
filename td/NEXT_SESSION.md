@@ -87,6 +87,25 @@ created … smooth, sampling each outer point".
   moment's box colour to the box colour `gradSpan` s later (before, at the end). 3 colours: the later moment's theme
   colour, or the neighbouring one the value is heading for when it is the same.
 
+## Also from web v14 (Caspar, 2026-12-09)
+
+`docs/v14-stack.html`. Port together with the v13 outline above.
+- **Custom background colour** (`tone` = custom, `bgColor`, ink auto black / white by CIELAB L < 55, or `inkColor`).
+- **Outline live** while playing: recomputed from the marks drawn so far (web: `outlineShapes(prog)`, marks counting-
+  sorted by time so "drawn so far" is a prefix; finished groups cached at 300 cells across, the growing one at 200).
+  In TD live mode this is the natural fit: recompute on the rolling marks a few times a second (thread / every N frames).
+- **Per phrase** outlines (`outlineSplit`; auto = per colony in Colony stack) and **line through the centres of the
+  outer boxes** for highlights / grid (`outlineFit`: D = 0 instead of distance + half a mark).
+- **Simplify** (`outlineRound`): resample by arc length, keep Fourier harmonics |k| ≤ 48 (1 − s)²; s = 1 → centre +
+  the stronger of k = ±1 = a circle.
+- **Fill** (solid / two colours / voice colours = CIELAB averaged over 4 quarters of the phrase / 3-colour theme;
+  linear at an angle or radial centre → edge) with **boolean Exclude** = clip to the even-odd area of all shapes, then
+  fill each in time order; Stack = plain fills. **Marks only inside the shape**: background painted over the outside.
+- **Colony stack** organism (`simBloom(..., stack=true)` + `stackNuclei`): Colonies' cells, each placed on a ring
+  around the previous one at (R₁ + R₂)(1 − Overlap), best of 48 spots by score (on the sheet, not burying older
+  colonies, toward the voice: higher phrase → up / brighter → right, × Wander; balanced around the middle × (1 −
+  Wander)); sizes √length × loudness, spread, scaled to fit; the finished stack is centred.
+
 ## Caspar's ideas: what should change
 
 **Visuals / organisms** (per organism: what you like, what's off, what you want more of):

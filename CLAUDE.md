@@ -15,7 +15,7 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
 - `docs/index.html` is ALWAYS the newest version: after creating or changing the newest `v<N>` file, copy it over
   `docs/index.html` (they stay identical). Caspar tests via the main URL. (The pitch stage was removed.)
 - For a new direction or bigger experiment, copy the current file to a new one: `docs/v<N>-<short-name>.html`
-  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions, v11-chladni, v12-grid, v13-outline). Each version gets its own URL so versions can be compared side by side.
+  (next free number; existing: v1-swiss, v2-before-live, v3-live, v4-looks, v5-bodies, v6-fungus, v7-shell, v8-ipa, v9-ipa-mix, v10-captions, v11-chladni, v12-grid, v13-outline, v14-stack). Each version gets its own URL so versions can be compared side by side.
 - Add a link to every new version in the "Versions" list at the bottom of this file.
 - Small fixes go straight into the file being worked on (and into index.html if it is the newest version).
 - Add every new version to the header version menu (`#verSel`) of the newest version / index.html.
@@ -66,8 +66,9 @@ into generative poster visuals. Owner: Caspar — designer/3D artist, direct and
   COHORT is provisional (synthetic voices) until Caspar runs it on real recordings.
 
 ## Versions
-- https://bromsc.github.io/voice-poster/ — current (index.html = v13)
+- https://bromsc.github.io/voice-poster/ — current (index.html = v14)
 - https://bromsc.github.io/voice-poster/shape/ — Voice Shape (separate tool, `docs/shape/`): point cloud of highlight boxes + IPA glyphs; speaker sets the form, the moment moves it. Calibration: https://bromsc.github.io/voice-poster/shape/calibrate.html
+- https://bromsc.github.io/voice-poster/v14-stack.html — Organism "Colony stack" (each phrase blooms partly over the one before, placed by score, stack centred). Outline live while playing, one per phrase / colony, through the outer box centres for highlights / grid, Simplify (Fourier → circle). Fill (solid, two colours, the voice's colours, 3-colour theme; linear / radial) with boolean Exclude (even-odd: overlaps cut out) or Stack; marks only inside the shape. Custom background colour.
 - https://bromsc.github.io/voice-poster/v13-outline.html — Outline: a smooth line (white by default) around the shape, traced when the voice has finished (also in PNG / video). 3 colours as highlights (box + complementary symbol). Gradient highlights: each box a 2-point gradient from its moment to the voice a little later.
 - https://bromsc.github.io/voice-poster/v12-grid.html — Grid for IPA marks: every mark snaps to a cell of a fixed grid (Grid size = columns, Gap), highlights become equal cells, words span cells; the latest moment of the voice wins a cell. Custom mark symbols (typed characters, by sound group or mixed).
 - https://bromsc.github.io/voice-poster/v11-chladni.html — organism "Chladni": free-edged plate (Rayleigh–Ritz modes), voice harmonics excite resonances, sand physics
