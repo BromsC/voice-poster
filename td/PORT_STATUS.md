@@ -80,6 +80,19 @@ here. `[x]` = ported and checked against the web (`td/tests/RESULTS.md`), `[~]` 
 - [x] Afterglow, Trail fade, Pulse, Camera push-in (Transform TOP `camera`), Live frequency strip
 - [x] Chladni live sand during playback (Exposure = final: the sand itself moves, snapshots that fade)
 
+### 6b. Live (TD only: every organism driven by the microphone)
+- [~] **Live page**: Go live, Live mode Rolling / Session, window, Update every, Transition Grow / Crossfade, Voice
+  threshold, Mic gain, Session stop after silence, Show type, Show meter, Save live audio as a voice, Clear, Exit live
+  view. Colonies keep the v3 per-frame live growth; every other organism is recomputed from the recent mic audio
+  (`vp_core/livepost.py`) in a background thread (0.3-2 s per poster) and blended in. Main-thread frames stay
+  < 0.1 s while a recompute runs (pytest). Needs a check in real TD (GIL load, frame rate).
+- [~] **out_live** (Null TOP after `compose`): the clean live output; the container shows it while in live view
+  (Output > Container shows = Live forces it).
+- [~] Mic check: level meter, `MIC SENDS SILENCE` warning (Textport + on the output) after 3 s of digital zeros
+  (macOS permission), in_mic device printed on Go live; the recorder takes each frame's time slice once (it could be
+  fed twice when TD cooked it again in the same frame).
+- [x] Export PNG / video in live view, Save live audio → a normal voice (poster, PNG, video from it)
+
 ### 7. Output
 - [x] Preview at screen size (Output > Preview width, height = width · √2)
 - [x] PNG export, A3 300 dpi (3508 × 4961), any A-format + dpi, rendered in strips with marks and type (strips are
@@ -110,7 +123,8 @@ menu (Organism page) and look at the viewer; only that organism's settings show 
 | Forms | Organism = Forms | Grey grain stipple of a few soft rounded 3D bodies floating in space, lit from top left, darker in creases; Fmtilt / Fmpersp tilt the view, Fmthick makes them fatter |
 | Bodies | Bodies | Folded soft volumes in grain, layered, with shadows; Bdlayer / Bdshadow change the layering and shade |
 | Colonies | Colonies | Round cell-like blooms, one per phrase, dense centres and grainy rims |
-| Live colonies | Colonies → Live on, speak | Mic opens; blooms grow while you speak, a new cell after each pause (Livegap s); Liveclear empties; Liveexit back to the poster |
+| Live colonies | Colonies, Live page → Go live, speak | Mic opens; blooms grow while you speak, a new cell after each pause (Livegap s); Clear empties; Exit live view back to the poster |
+| Live (any other organism) | Live page → Go live, speak | Viewer switches to `out_live`; meter bar moves; after ~2 s the organism appears and reshapes every 1.5-2.5 s while you talk |
 | Fungus | Fungus / flower | Spiral rose-curve growth from a clear centre; Fspetals = number of petals, Fstwist twists, Fsrings rings |
 | Chladni | Chladni | Sand lines of a vibrating plate (nodal lines), symmetric pattern; Chplate / Chmaterial change the figure; play (Animation > Play) moves the sand live |
 | Spectrogram | Spectrogram | Frequency over time as grain (low at the bottom); Sglayout = rows / polar, Sgstyle = lines / halftone |

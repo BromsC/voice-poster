@@ -349,26 +349,39 @@ def show_organism(comp, mode):
             _append(page, s, st.get(s[1]))
         except Exception:
             _append(page, s, None)
-    live(comp, mode == 'bloom' and bool(st.get('Live', False)))
+    p = _par(comp, 'Live')
+    if p is not None and p.eval():
+        live(comp, True)                    # live goes on with the new organism
 
 
 def live(comp, on):
-    """Live colonies on (listening; the microphone is switched on via live_flag) or paused."""
+    """Go live on (the microphone is switched on via live_flag) or off. Colonies grow per frame; every other
+    organism is recomputed from the mic in the background. Off keeps the live view (Export PNG, Save live audio)."""
     s = studio(comp)
-    if on and not s.live_listening:
+    vals = values(comp)
+    if on:
         stop(comp)
-        s.live_start()
-    elif not on and s.live_listening:
-        s.live_pause()
+        s.live_go(str(vals.get('Organism')), str(vals.get('Livemode', 'rolling')))
+        comp.store('vp_rec_frame', None)
+        mic = comp.op('in_mic')
+        if mic is not None:
+            info = []
+            for n in ('device', 'driver', 'rate'):
+                q = _par(mic, n)
+                if q is not None:
+                    info.append('%s %s' % (n, q.eval()))
+            log('live: in_mic %s' % (', '.join(info) or '(no device info)'))
+    else:
+        if s.live_on():
+            s.live_off()
         if comp.fetch('vp_video', None, search=False):
             video_end(comp)
-    if not on and values(comp).get('Organism') != 'bloom':
-        s.live_exit()
     f = comp.op('live_flag')
     if f is not None:
-        p = _par(f, 'const0value')
-        if p is not None and p.eval() != (1 if on else 0):
-            p.val = 1 if on else 0
+        q = _par(f, 'const0value')
+        if q is not None and q.eval() != (1 if on else 0):
+            q.val = 1 if on else 0
+    show_view(comp)
 
 
 def set_par(comp, name, value):
@@ -498,8 +511,8 @@ def video_start(comp):
     s = studio(comp)
     vals = values(comp)
     mv = comp.op('video_out')
-    if s.live_view and vals.get('Organism') == 'bloom':
-        if not s.live_listening:
+    if s.in_live_view(web_params(comp, vals)):
+        if not s.live_on():
             log('Export video: go live first, then record')
             return
         W = int(vals.get('Videowidth', 1080)) // 2 * 2
@@ -599,10 +612,22 @@ def on_pulse(comp, name):
         save_audio(comp)
     elif name == 'Liveclear':
         s.live_clear()
+    elif name == 'Livesave':
+        s.set_folder(voices_folder(comp, vals))
+        e = s.live_save()
+        if e is not None:
+            refresh_voices(comp, select=e.stem)
+            log('live audio saved as the voice "%s" (Exit live view to see its poster)' % e.name)
     elif name == 'Liveexit':
-        s.live_exit()
         if vals.get('Live'):
             run_later(comp, 'set_par', 'Live', False)
+        if comp.fetch('vp_video', None, search=False):
+            video_end(comp)
+        s.live_leave()
+        f = comp.op('live_flag')
+        if f is not None and _par(f, 'const0value') is not None:
+            f.par.const0value = 0
+        show_view(comp)
 
 
 def on_value(comp, name, val):
@@ -627,6 +652,10 @@ def on_value(comp, name, val):
                 p.menuLabels = labels
     elif name == 'Live':
         live(comp, bool(val))
+    elif name == 'Livemode':
+        p = _par(comp, 'Live')
+        if p is not None and p.eval():
+            run_later(comp, 'live', True)           # a frame later: the new mode is read from the parameter
     elif name == 'Record':
         if val:
             s.record_start()
@@ -658,11 +687,14 @@ def sync_theme(comp):
 
 
 def show_view(comp):
-    v = values(comp).get('View', 'poster')
-    target = comp.op('out_poster') if v == 'poster' else comp.op('debug_view')
+    vals = values(comp)
+    v = vals.get('View', 'poster')
+    if v == 'poster' and studio(comp).in_live_view(web_params(comp, vals)):
+        v = 'live'                                  # while live the container shows the clean live output
+    target = comp.op({'poster': 'out_poster', 'live': 'out_live'}.get(v, 'debug_view'))
     if target is not None:
         comp.par.top = target.path
-        if v == 'poster':
+        if v in ('poster', 'live'):
             W, H = size(comp)
             comp.par.w, comp.par.h = W, H
         else:
@@ -693,15 +725,22 @@ def frame(comp):
             player_start(comp)
         else:
             stop(comp)
+    if s.lp.ended_new:                              # a session that stopped by itself: Go live shows off
+        s.lp.ended_new = False
+        s.say('live session stopped by itself (%s): Save live audio as a voice, Export PNG, or Go live again'
+              % s.lp.ended)
+        if vals.get('Live'):
+            run_later(comp, 'set_par', 'Live', False)
     sz = size(comp, vals, video['size'] if video else None)
     key = repr((sorted(P.items()), vals.get('Variation'), sz, s.current, len(s.entries)))
-    if s.playing or s.busy() or s.live_listening or key != comp.fetch('vp_drawn', '', search=False):
+    live_view = s.in_live_view(P)
+    if s.playing or s.busy() or s.live_on() or live_view or key != comp.fetch('vp_drawn', '', search=False):
         comp.store('vp_drawn', key)
         for n in ('poster', 'overlay'):
             o = comp.op(n)
             if o is not None:
                 o.cook(force=True)
-    if s.recording or s.live_listening:
+    if s.recording or s.live_on():
         r = comp.op('recorder')
         if r is not None:
             r.cook(force=True)
@@ -755,13 +794,24 @@ def cook_overlay(comp, scriptOp):
 
 
 def cook_recorder(comp, scriptOp):
+    """New microphone samples -> Record and live. A time slice is taken once per frame: frame_exec force-cooks the
+    recorder and TD may cook it again in the same frame (that used to feed the same slice twice)."""
     s = studio(comp)
-    if (s.recording or s.live_listening) and len(scriptOp.inputs):
+    try:
+        frame = absTime.frame                       # noqa: F821  (TD global)
+    except Exception:
+        frame = None
+    fresh = frame is None or comp.fetch('vp_rec_frame', None, search=False) != frame
+    if fresh and (s.recording or s.live_on()) and len(scriptOp.inputs):
+        comp.store('vp_rec_frame', frame)
         inp = scriptOp.inputs[0]
         if inp.numChans and inp.numSamples:
             x = inp.numpyArray()
+            if not getattr(inp, 'isTimeSlice', True) and not comp.fetch('vp_rec_warned', False, search=False):
+                comp.store('vp_rec_warned', True)
+                log('WARNING: in_mic is not time-sliced; Record / live may repeat audio')
             if s.recording:
                 s.record_feed(x, inp.rate)
-            if s.live_listening:
-                s.live_feed(x, inp.rate)
+            if s.live_on():
+                s.live_feed(x, inp.rate, web_params(comp))
     scriptOp.clear()

@@ -41,6 +41,7 @@ MODULES = [
     ('vp_phonetics', 'vp_core/phonetics.py'),
     ('vp_marks', 'vp_core/marks.py'),
     ('vp_typeset', 'vp_core/typeset.py'),
+    ('vp_livepost', 'vp_core/livepost.py'),
     ('vp_glue', 'tdscripts/glue.py'),
 ]
 CALLBACKS = [

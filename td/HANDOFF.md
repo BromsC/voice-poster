@@ -143,7 +143,8 @@ With a steady broadband sound (flat spectrum, constant loudness, no syllables) b
 Growth 2.5 / Chaos 2 gives the soft folded bodies of the reference poster ("Recording 2"). With the same steady sound and
 lower growth it gives a spiral rosette with a clear eye, which became the starting point for Fungus.
 
-**v3 live colonies** (`docs/v3-live.html`, `liveStep`) is the only live-mic mode so far. `RESEARCH.md` phase 2 ports it.
+**v3 live colonies** (`docs/v3-live.html`, `liveStep`) is the only live-mic mode on the web. The TD port has it, and
+a live mode for every other organism (TD only, `vp_core/livepost.py`, Live page; see PORT_STATUS "Live").
 - **Speaker colony**: the first sound after a long silence starts a main colony that keeps growing,
   `r = R · (0.06 + 0.94 · (1 − e^(−t/τ)))`.
 - **Satellites**: each phrase (silence > 0.24 s ends it) buds a small satellite cell next to the speaker colony.
@@ -495,6 +496,20 @@ trail ≈ 0.9), so the sand visibly jumps and settles. On stop, the final poster
   - The highlight box uses the active colour mode.
 
 ---
+
+### 4.7 TD live mode (Live page, all organisms; TD only)
+
+| Setting | Default | What it does |
+|---|---|---|
+| Go live (`Live`) | off | Mic on. Colonies grow per frame (v3); every other organism is recomputed from the mic in a background thread. Off = stop listening, the live view stays (Export PNG, Save) |
+| Live mode | Rolling | Rolling: drawn from the last *window* seconds, keeps reshaping. Session: everything since Go live (max 90 s), stops by itself after *stop after silence* s |
+| Rolling: window | 10 s | how much recent voice the rolling poster is made from |
+| Update every | 1.5 s | minimum time between recomputes (each takes ~0.3-2 s, so updates come every 1.5-2.5 s) |
+| Transition | Grow | Grow: the part already shown appears at once, the new sound grows in (like Play). Crossfade: blend over *Crossfade time* |
+| Voice threshold | -50 dBFS | level (smoothed 0.15 s) that counts as voice; no poster is made from room noise. Tick on the meter |
+| Mic gain | 0 dB | applied before everything (also Colonies) |
+| Show type / meter | off / on | title, info, data line on the live output; level bar + status line bottom left |
+| Save live audio as a voice / Clear / Exit live view | | WAV into the voices folder; start empty; back to the current voice's poster |
 
 ## 5. What Caspar liked, rejected or asked to change
 

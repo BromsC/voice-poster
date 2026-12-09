@@ -288,3 +288,57 @@ def test_marks_colour_type(td, report, tmp_path, capsys):
            + '; theme ember -> Col1 %s (%s), custom %s; png %s; errors %s' % (col1, theme_ok, custom, pngs, errors[:3]),
            ok)
     assert ok
+
+
+def test_live_mode_any_organism(td, report, tmp_path):
+    """Live page with Forms: Go live -> mic on, container shows out_live, the poster follows the voice; the recorder
+    takes each frame's slice once; Save live audio; Go live off; Exit live view."""
+    env, c = td
+    sig = signals.speech_bursts(n_bursts=3)
+    env.mic = fake_td.chunker(sig['x'], signals.SR)
+    c.par.Previewwidth = 300
+    c.par.Organism = 'forms'
+    c.par.Source = 'test'
+    c.par.Liveevery = 2.0
+    env.step()
+    s = c.op('vp_glue').module.studio(c)
+    s.lp.threaded = False                 # deterministic in the test (TD runs the recompute in a thread)
+    ol = c.op('out_live')
+    wired = ol is not None and ol.inputs and ol.inputs[0].name == 'compose'
+    mic_off = not c.op('in_mic').par.active.eval()
+    c.par.Live = True
+    env.step()
+    mic_on = bool(c.op('in_mic').par.active.eval())
+    shows_live = c.par.top.eval().endswith('/out_live')
+    frames = int(len(sig['x']) / signals.SR * fake_td.FPS)
+    rec = c.op('recorder')
+    for k in range(frames):
+        env.step()
+        if k == 10:
+            rec.cook(force=True)          # TD cooking the recorder a second time in the same frame
+    fed = s.lp.meter.fed_s
+    chunks = s.lp.meter.chunks          # one per frame: the Go live frame + the loop (no repeated slice)
+    dur = frames / fake_td.FPS
+    img = c.op('poster').image
+    grain = img is not None and float(img[..., 0].std()) > 3
+    ups = s.lp.updates
+    c.par.Livesave.pulse()
+    env.step()
+    saved = c.par.Voice.eval().startswith('live-')
+    c.par.Live = False
+    env.step()
+    env.step()
+    stopped = not s.lp.listening and not c.op('in_mic').par.active.eval() and s.lp_view
+    c.par.Liveexit.pulse()
+    env.step()
+    env.step()
+    back = c.par.top.eval().endswith('/out_poster') and not s.lp_view
+    ok = wired and mic_off and mic_on and shows_live and chunks == frames + 1 and grain and ups >= 2 and saved \
+        and stopped and back
+    report('Live page (Forms): Go live -> mic on, viewer = out_live, poster recomputed from the mic; recorder cooked '
+           'twice in a frame feeds once; Save live audio; Go live off; Exit live view',
+           'out_live wired %s; mic %s -> %s; viewer out_live %s; fed %.2f s of %.2f s (%d slices, %d frames); '
+           '%d updates, grain %s; '
+           'saved %s; stopped %s; back %s' % (wired, not mic_off, mic_on, shows_live, fed, dur, chunks, frames + 1, ups, grain,
+                                              c.par.Voice.eval(), stopped, back), ok)
+    assert ok

@@ -15,50 +15,39 @@ apply: fully offline, core logic in `td/vp_core/` (pure numpy, pytest), never ha
 ## Where things stand (2026-12-04)
 
 - The TD port has all 8 organisms, marks (dots / IPA symbols), colour modes + themes, poster type, animation, and PNG export
-  in A-formats. The checklist is in `td/PORT_STATUS.md`. 110 tests pass (`td/tests/RESULTS.md`); posters are compared
+  in A-formats. The checklist is in `td/PORT_STATUS.md`. 118 tests pass (`td/tests/RESULTS.md`); posters are compared
   with the web tool dot by dot where the web is deterministic.
 - Latest commits: `f8600d7` marks / colour / type, `bde5f94` wiring fix (the Over TOP `compose` and the Switch CHOP
   `in_switch` only got one input each in real TD; now every wire names its input connector).
 - Caspar runs it in a fresh TD 2025 project (macOS): drag `td/build_voice_poster.py` into /project1 → Run Script →
   Voices → Add demo voice.
 - **Not yet confirmed in real TD:** the wiring fix, the `glyph_text` Text TOP (symbols + type), video export with
-  audio, live mic input (below).
+  audio, live mode (below).
+- 2026-12-04: live mode for every organism (Live page, `out_live`), mic checks.
 
-## Open issue 1: live mic input doesn't work
+## Open issue 1: live mode (built 2026-12-04, not yet tested in TD)
 
-Caspar (2026-12-04): "it doesnt work live mic input mode, i want it to do that too."
+Caspar (2026-12-04): live mic input didn't work; wants a clear live mode where the mic drives the shapes, with a clean
+output. Decided with him: **Live mode menu Rolling + Session**, output = **a clean TOP** (`out_live`), mic not tested yet.
 
-What exists now (the same as the web v11):
-- **Source = Mic** (Input page): the analyser and the debug panel (Output > Container shows = Analysis debug panel)
-  read the microphone. Before `bde5f94`, `in_switch` only had the test oscillator connected, so Mic / Audio file
-  silently analysed the test tone. This should work now, but it hasn't been tested in TD.
-- **Live colonies**: Organism = Colonies → Live on. The mic turns on (`in_mic.active` expression via `live_flag`), the
-  `recorder` Script CHOP is force-cooked every frame and feeds `Studio.live_feed()`, and colonies grow while you
-  speak. Liveclear empties the poster, Liveexit leaves live view. **Only Colonies has a live mode**, as on the web.
-- **Record** (Voices page): mic → new WAV in the voices folder, then the poster is drawn from it.
+Built (`vp_core/livepost.py`, Live page, see PORT_STATUS "6b. Live"):
+- Go live works for **every organism**. Colonies keep their per-frame v3 growth; the others are recomputed from the
+  recent mic audio in a background thread (0.3-2 s each) and blended in (Grow / Crossfade).
+- Rolling = last N s, keeps reshaping; Session = grows one poster, stops itself after N s of silence → Save live audio
+  as a voice → normal poster / PNG.
+- Container shows `out_live` while live. Meter + status line bottom left (Show mic meter).
+- Mic checks: in_mic device printed on Go live; `MIC SENDS SILENCE` after 3 s of zeros (macOS permission);
+  recorder no longer takes the same time slice twice in a frame.
 
-Suspects, roughly in order:
-1. macOS microphone permission for TouchDesigner (System Settings → Privacy & Security → Microphone). Without it
-   the Audio Device In CHOP delivers silence and no error.
-2. The `in_mic` device (Audio Device In CHOP: device menu, driver, sample rate). Check that its viewer shows a waveform.
-3. The live data path in real TD: `glue.cook_recorder` reads `scriptOp.inputs[0].numpyArray()` once per frame. Check
-   that a time-sliced Audio Device In delivers each frame's new samples there (no gaps, no repeats), and that the
-   Script CHOP really cooks every frame.
-4. What "live mode" should mean. If Caspar wants every organism to grow live from the mic (not just Colonies),
-   that is new work: the web has no live mode for the other organisms. Design it with him first (see questions below).
+Unknown until tested in TD: does the background thread keep TD's frame rate smooth (Python GIL)? If it stutters, next
+step is a separate worker process (still offline). Does Audio Device In deliver gap-free slices to the recorder?
 
-What the next session needs from Caspar (fill in below): what you did, what you expected, what you saw, and any
-Textport lines.
-
-**Your notes (live mic):**
-- What I did:
-- What I expected:
-- What I saw / Textport:
-- Which organisms should work live, and what should happen while I speak? (grow in real time like the
-  colonies? fill the poster over N seconds? restart after a pause? keep everything or let old growth fade?)
-- How it should end (stop button, silence, fixed duration) and what to do with the result (export PNG / video,
-  save the voice):
--
+**Your notes (live):**
+- Mic works (meter moves / MIC SENDS SILENCE)?:
+- Rolling with Forms / Bodies / Shell / Chladni: what you saw, frame rate, update speed:
+- Session: grows as expected? stops after silence?:
+- What should change (update speed, transition, window, what the output shows):
+- Textport lines:
 
 ## Open issue 2: things to confirm in TD
 
@@ -69,6 +58,7 @@ Textport lines.
 - [ ] Export PNG (A3 300 dpi) writes a file with the type in it
 - [ ] Export video + audio writes a movie with sound
 - [ ] Source = Mic: the debug panel reacts to your voice
+- [ ] Live page → Go live: meter moves, organism appears in `out_live` and follows the voice
 
 **Your notes (results of the checks above):**
 -
