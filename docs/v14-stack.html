@@ -424,6 +424,7 @@
 
     <fieldset>
       <legend>Marks &amp; colour</legend>
+      <label class="inline"><input type="checkbox" data-p="showMarks" checked> Show the marks (grain / symbols / highlights) — off leaves the outline and fill</label>
       <label>Marks</label>
       <select data-p="marks">
         <option value="dots">Dots (grain)</option>
@@ -2826,7 +2827,7 @@ function renderFull(ctx, W, H) {
   ctx.fillStyle = col.bg; ctx.fillRect(0, 0, W, H);
   if (shapes && P.fillPos === 'behind') drawShapeFill(ctx, W, shapes);
   if (shapes && P.fillCut) { ctx.save(); ctx.clip(shapePath(shapes, W), shapeRule()); }
-  drawDots(ctx, getDots(), W, col.fg, -1, 1);
+  if (P.showMarks) drawDots(ctx, getDots(), W, col.fg, -1, 1);
   if (shapes && P.fillCut) ctx.restore();
   if (shapes && P.fillPos === 'over') drawShapeFill(ctx, W, shapes);
   if (shapes) drawShapeLine(ctx, W, shapes, 1);
@@ -2936,9 +2937,11 @@ new p5(p => {
     p.background(col.bg);
     p.push(); p.translate(W / 2, H / 2); p.scale(sc); p.translate(-W / 2, -H / 2);
     if (shapes && P.fillPos === 'behind') drawShapeFill(cx, W, shapes, q);
-    p.image(layer, 0, 0, W, H);
-    if (win > 0) drawDots(cx, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
-    if (shapes && P.fillCut) cx.drawImage(cutMask(shapes, W, H, col.bg, p.pixelDensity()), 0, 0, W, H);
+    if (P.showMarks) {                                            // the point cloud (it still shapes the outline when hidden)
+      p.image(layer, 0, 0, W, H);
+      if (win > 0) drawDots(cx, dots, W, col.fg, layerT, prog, { amount: P.glow, head: prog, win });
+      if (shapes && P.fillCut) cx.drawImage(cutMask(shapes, W, H, col.bg, p.pixelDensity()), 0, 0, W, H);
+    }
     if (shapes && P.fillPos === 'over') drawShapeFill(cx, W, shapes, q);
     if (shapes) drawShapeLine(cx, W, shapes, q);
     p.pop();
