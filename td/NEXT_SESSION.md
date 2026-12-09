@@ -63,6 +63,30 @@ step is a separate worker process (still offline). Does Audio Device In deliver 
 **Your notes (results of the checks above):**
 -
 
+## To port from web v13 (Caspar, 2026-12-09)
+
+Built in the web tool first (`docs/v13-outline.html`); port to TD when the live mode works. Caspar's words: "when a
+sound has finished playing, or a pause is detected in live mode, draw a white semi-thick line around the shape it has
+created … smooth, sampling each outer point".
+
+- **Outline** (web: `outlineLoops`, `drawOutline`, `outlineProgress`): visible marks (non-dust grain, or the IPA marks
+  actually drawn, at their grid cells; Chladni plate edge excluded) → count raster, 300 cells across, padded → drop
+  lone grain (±6-cell neighbourhood below Stray × 0.3 × median) → exact EDT, grow by Distance + Smoothness radius,
+  shrink by Smoothness (closing) → fill holes, drop islands < Stray × 0.12 × largest → binomial blur → marching
+  squares at 0.5 → Taubin smoothing → clockwise loops starting at the newest mark. Params: width, distance,
+  smoothness, stray, trace time, colour (default white). Pure numpy fits `vp_core/` (scipy not needed: the EDT is
+  Felzenszwalb, ~40 lines).
+  - Poster / PNG: always the full line. Playback: traced (ease in-out) after the natural end; video keeps recording
+    for the trace time.
+  - **TD live**: trace it when a pause is detected. Session: when the session stops after silence. Rolling: on each
+    pause longer than ~0.6 s (VAD), around the shape as it is at that moment; the line fades / is redrawn when the
+    voice starts again.
+- **3 colours as highlights** (`threeBox`, web `boxColors`): box in the theme colour, symbol in its complement
+  (CIELAB opposite hue, lightness flipped: L > 58 → L − 56, else L + 54).
+- **Gradient highlights** (`gradBox`, `gradSpan` s, `gradAngle` °): every box a 2-point linear gradient from its
+  moment's box colour to the box colour `gradSpan` s later (before, at the end). 3 colours: the later moment's theme
+  colour, or the neighbouring one the value is heading for when it is the same.
+
 ## Caspar's ideas: what should change
 
 **Visuals / organisms** (per organism: what you like, what's off, what you want more of):
