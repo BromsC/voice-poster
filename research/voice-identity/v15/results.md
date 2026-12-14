@@ -1,5 +1,10 @@
 # v15 "Voice" — measurements
 
+> **v15.2** (`level-colour.md`): the recorder shows the level (median of the voiced frames, dBFS) and the SNR and warns
+> "Too quiet" / "Too loud: clipping"; `level_dbfs`, `noise_dbfs`, `clip_pct` are stored with the traits and exported in the
+> CSV; quiet / clipped voices are flagged in the readout and Compare. **Chroma is no longer a driver** (11 switches): a
+> fixed 90 % of the gamut maximum, Loudness ± 10 %. No muddy colour: hue 50–130° is lifted to its cusp.
+
 > **v15.1** (`neutral.md`): Point, Edge, Hue and Chroma now use pitch- and size-neutral measures (brightness re the
 > formants, CPP with the pitch line taken out), Point's lobe count is 4–6, thresholds are in seconds of voice, and
 > **Pillows and Star are removed** (Cell is the only Voice body; Chladni stays). The phase-1 tables below are v15 as
@@ -53,7 +58,7 @@ Speaker hues: low-m 163°, mid-m 264°, bright-m 293°, twin-b 315°, twin-a 354
 | page `leanTraits()` vs `lean.mjs` on the same frames (56 clips) | identical (0.0000 %) |
 | traits vs `index.json` (Node resampler instead of the browser decoder) | ≤ 3.9 % (ΔF) — a resampling difference, not the port |
 | compute per 30 s clip: analyse (v14, unchanged) + traits | ≈ 390 + 95 ms median, ≤ 825 ms worst |
-| each driver off changes only its own property, and the poster | 12 / 12 (Chladni: Size, Lift, Point, Edge change the plate) |
+| each driver off changes only its own property, and the poster | 12 / 12 (v15.2: 11 / 11, no Chroma) (Chladni: Size, Lift, Point, Edge change the plate) |
 
 ## Drivers
 
@@ -64,10 +69,10 @@ Speaker hues: low-m 163°, mid-m 264°, bright-m 293°, twin-b 315°, twin-a 354
 | Point | brightness re the formants: Bark centroid of the top 30 dB − mean Bark(F1–F3), mean of voiced frames (v15.1) | −5.72 → −3.47 Bark | lobes 4–6 + sharpness 1–8; Chladni resonance Q 30–120 | darker → few round lobes, brighter → more, sharper points | 5 lobes, p 4.5; Q 60 |
 | Edge | clarity: CPP (50 dB floor) + 0.232·(F0 st − 8.8) (v15.1) | 26.3 → 15.9 dB | rim scatter 0.004–0.074 W; Chladni sand scatter | breathy → soft, dusty rim; clear → crisp | scatter ≈ 0.030 W |
 | Hue | s = 0.4·z(brightness) + 0.6·z(breathiness), u = Φ(s / 0.76) (v15.1) | z from the bounds above | h = 135° + 330°·u | dark, clear → green / blue; bright, breathy → red / orange / yellow | 300° (violet); Theme mode: the picked hue |
-| Lightness | F0 median | 80 → 300 Hz | L 0.63–0.745 (thirds ± 0.1, 40 % pull to the hue's cusp) | higher voice → lighter | L 0.69 |
-| Chroma | clarity (clear → high) | 26.3 → 15.9 dB, inverted | 100 → 60 % of the gamut maximum | clearer voice → more saturated | 80 % |
+| Lightness | F0 median | 80 → 300 Hz | L 0.63–0.745 (thirds ± 0.1, 40 % pull to the hue's cusp; v15.2: hue 50–130° lifted to ≥ max(0.81, cusp − 0.04)) | higher voice → lighter | L 0.69 |
+| ~~Chroma~~ | v15.2: removed (was clarity a third time) | — | fixed 90 % of the gamut maximum at the colour's own L and h | — | — |
 | Spread | F0 IQR (weak trait) | 0.8 → 4 st | ±22–60° between the three colours | wider pitch range → colours further apart | ±41° |
-| Loudness | dB re the speaker's median voiced level | ±(analyse loudness × 40 dB) | grain weight ×0.3–2.2 per moment; chroma × (1 ± 0.25) | louder moments → heavier grain, more saturated | 0 dB: weight 1, chroma × 1 |
+| Loudness | dB re the speaker's median voiced level | ±(analyse loudness × 40 dB) | grain weight ×0.3–2.2 per moment; chroma share 0.9 ± 0.1 (v15.2; v15.1: × (1 ± 0.25)) | louder moments → heavier grain, more saturated | 0 dB: weight 1, chroma 0.9 |
 | Melody | st re the speaker's median (pitchN × 9) | ±9 st | front leans (0.25), lobes wind 0.1 rad/st, colour third (±1 st) | rising pitch leans the front, winds the lobes, picks the colour | 0 st: no lean, no winding, middle colour |
 | Rhythm | syllable nuclei (≥ 3 dB band-energy prominence, voiced) | — | a faint growth ring per nucleus | faster talker → finer, denser rings | even rings, 4 per voiced second |
 | Sound | IPA class per frame, vowel F2 | F2 1550 ± 750 Hz | mark symbol from the moment's mix; front vowels L + 0.05 | marks follow what was said | symbols from the voice's overall mix, no nudge |

@@ -78,7 +78,11 @@
   #empty .script h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
   #empty .script p { margin: 0 0 10px; }
   #playBar { display: flex; align-items: center; gap: 10px; font: 12px "JetBrains Mono", monospace; color: var(--muted); }
-  #recBadge { position: absolute; top: 12px; right: 14px; color: var(--rec); font: 600 13px "JetBrains Mono", monospace; display: none; z-index: 3; }
+  #recBadge { position: absolute; top: 12px; right: 14px; color: var(--rec); font: 600 13px "JetBrains Mono", monospace; display: none; z-index: 3; text-align: right; background: rgba(21, 21, 21, .9); padding: 5px 9px; border-radius: 6px; }
+  #recBadge .warn { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 4px; background: var(--rec); color: #111; font-size: 14px; }
+  #recBadge .warn + .warn { margin-left: 6px; }
+  .flag { display: inline-block; margin: 0 6px 0 0; padding: 0 6px; border-radius: 3px; background: #e8b04a; color: #111; font: 600 10px/16px "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: .04em; cursor: help; vertical-align: 1px; }
+  .card .t .flag { margin: 0 0 0 6px; color: #111; font-weight: 600; }
   #compare { display: none; position: absolute; inset: 0; overflow: auto; padding: 16px; }
   #compare .bar2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   #compare .pick { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -279,7 +283,7 @@
         <div class="row" style="margin-top:0;flex-wrap:nowrap"><div class="seg" data-seg="hueMode" style="flex:1"><button data-v="voice">From the voice</button><button data-v="theme">Theme</button></div>
           <input type="color" id="themeHueSw" style="width:44px;height:30px;margin:0" title="Theme hue"></div>
         <div id="themeOnly"><label>Theme hue (°) <span class="val"></span></label><input type="range" data-p="themeHue" min="0" max="359" step="1" value="250"></div>
-        <p class="sub">With Theme, the voice still sets lightness, chroma and spread.</p>
+        <p class="sub">With Theme, the voice still sets lightness and spread.</p>
         <label>Dither (soft borders between the three colours) <span class="val"></span></label>
         <input type="range" data-p="threeDither" min="0" max="1" step="0.01" value="0.35">
         <label class="inline"><input type="checkbox" data-p="colorKey" checked> Colour key on the poster</label>
@@ -358,7 +362,8 @@ Stockholm</textarea></div>
 
 <script>
 /* =====================================================================
-   VOICE → POSTER  ·  v15 "voice" (v15.1: pitch / size-neutral Point, Edge, Hue, Chroma; voiced-second thresholds; one form)
+   VOICE → POSTER  ·  v15 "voice" (v15.1: pitch / size-neutral Point, Edge, Hue; voiced-second thresholds; one form.
+   v15.2: recording level guard (level / SNR / clipping, stored with the traits), no muddy colour, Chroma no longer a trait)
    ---------------------------------------------------------------------
    A voice becomes ONE body whose form is set by who is speaking (speaker traits, fixed absolute bounds) and whose
    grain records what was said, moment by moment. No seed, no Math.random in layout or grain: the same file always
@@ -368,7 +373,7 @@ Stockholm</textarea></div>
        → u ∈ 0..1 per driver (CONFIG bounds; a driver switched off = 0.5) → form + palette
        → grain: golden angle + 32-bit integer hash of the grain index; voiced time is the growth clock
    Research and every number behind the defaults: research/voice-identity/ (README, measurements, ui-plan, v15/results.md,
-   v15/neutral.md)
+   v15/neutral.md, v15/level-colour.md)
    ===================================================================== */
 
 // ---------------------------------------------------------------- CONFIG: every bound and constant of the mapping
@@ -420,7 +425,7 @@ const CONFIG = {
     neutralRate: 4,              //   off: rings at an even 4 nuclei per voiced second (the middle of 2.5–5.5 /s)
     ringShare: 0.012,            //   grain per ring (share of the budget ÷ number of rings, capped)
     vowelL: 0.05,                // Sound: front vowel (F2 high) → lightness +0.05, back −0.05 [0]
-    loudC: 0.25,                 // Loudness: chroma × (1 ± 0.25) loud / soft [× 1]
+    loudC: 0.1,                  // Loudness: chroma share ± 0.1 of the gamut maximum, loud / soft (v15.2: 0.8 … 1) [0.9]
   },
   // ---- colour (OKLCH). Hue: a timbre index s = 0.4·z(brightness) + 0.6·z(breathiness) (z from the TRAIT bounds, unclipped;
   //      both pitch- and size-neutral), u = Φ(s / sd) (normal CDF: the cohort spreads evenly along the path), mapped once
@@ -430,9 +435,26 @@ const CONFIG = {
   //      RE-FIT FROM THE REAL COHORT: sd = 0.85 × the SD of hue_s in the traits CSV.
   HUE: { wBright: 0.4, sd: 0.76, start: 135, span: 330 },
   LIGHT: { L: [0.63, 0.745], step: 0.1, cusp: 0.4, paperLight: 0.88, paperDark: 0.62 },   // Lightness ← F0 (compressed)
-  CHROMA: [0.6, 1.0],            // Chroma ← clarity: share of the gamut maximum at that L and h (clear → full)
+  // ---- v15.2: chroma is no longer a speaker trait. It was clarity again (after Edge and 60 % of Hue) and it greyed exactly
+  //      the breathy voices, which Hue already puts at the warm end: yellow at 60 % chroma and L 0.7 reads as olive. Now a
+  //      fixed share of the gamut maximum at the colour's own L and h; only Loudness nudges it (MOMENT.loudC: 0.8 … 1).
+  CHROMA: 0.9,
+  // ---- v15.2: no muddy colour. Hue 50–130° (orange → yellow → yellow-green) reads as olive / khaki / mustard when darker
+  //      than L 0.80 or under 75 % of the gamut maximum. There every palette colour (moment variants included) is lifted into
+  //      [floor, top]: floor = max(L, cusp L of the hue − cusp) (a yellow must sit near its own lightest, most saturated point),
+  //      top (at least floor + 0.04; the same on light and dark paper, so a voice keeps its colour), order kept (higher voice /
+  //      third / front vowel stays lighter); faded in over `fade`° outside the band. lo = the darkest L before the lift.
+  WARM: { h: [50, 130], fade: 15, L: 0.81, cusp: 0.04, lo: 0.45, top: 0.88 },
   SPREAD: [22, 60],              // Spread ← F0 IQR: ± hue offset of the low / high colour (°)
   LETTER: 4.5,                   // WCAG contrast of a letter on its box
+  // ---- recording level (v15.2, research/voice-identity/v15/level-colour.md). level = median RMS of the voiced frames in dBFS (RMS re
+  //      full scale 1: a full-scale sine is −3 dBFS); noise = 10th percentile of all frames (the room). A quiet take reads
+  //      BREATHIER than the voice is (the room noise fills the valleys between the harmonics: CPP drops) and moves Edge and Hue.
+  //      The median clarity drift passes 0.25 between-speaker SD at level −37.7 dBFS over a −62 dBFS room (synthetic set,
+  //      14 speakers × 3 takes, −25 → −45 dBFS in 2.5 dB steps), and it depends only on level − noise: the same drift at a
+  //      26.8 dB SNR whatever the level. quiet: level < quiet OR level − noise < snr. clip = % of samples at |x| ≥ clipAt;
+  //      over clipPct the take is clipped (synthetic: −13 dBFS reaches 0.3 %).
+  LEVEL: { quiet: -37.5, snr: 27, clipAt: 0.98, clipPct: 0.1 },
   // ---- recording
   SHORT_S: 20,                   // under 20 s of voice the poster is provisional (the slowest trait but Spread: brightness)
   LIVE_EVERY_MS: 1500,           // live mic: re-analyse the recording so far this often
@@ -450,7 +472,6 @@ const DRIVERS = [
   { id: 'edge', grp: 'shape', name: 'Edge', trait: 'clarity', inv: false, hint: 'Breathy voice → soft, dusty rim; clear → crisp (pitch taken out)' },
   { id: 'hue', grp: 'colour', name: 'Hue', trait: 'hue', hint: 'Darker, clearer timbre → green / blue; brighter, breathier → red / orange / yellow' },
   { id: 'light', grp: 'colour', name: 'Lightness', trait: 'f0st', hint: 'Higher voice → lighter colours' },
-  { id: 'chroma', grp: 'colour', name: 'Chroma', trait: 'clarity', inv: true, hint: 'Clearer voice → more saturated colours (pitch taken out)' },
   { id: 'spread', grp: 'colour', name: 'Spread', trait: 'f0iqr', hint: 'Wider pitch range → the three colours lie further apart (weak trait)' },
   { id: 'loud', grp: 'moment', name: 'Loudness', hint: 'Louder moments → heavier grain and more saturated colour (off: every moment at the median)' },
   { id: 'melody', grp: 'moment', name: 'Melody', hint: 'Rising pitch → the growth front leans up, the lobes wind; pitch picks the colour third (off: flat at the median)' },
@@ -539,7 +560,7 @@ function levinson(r, p) {
     const t = a.slice(); for (let j = 1; j < i; j++) a[j] = t[j] + k * t[i - j]; a[i] = k; e *= 1 - k * k; if (e <= 0) break; }
   return a;
 }
-const TRAITS_V = 2;
+const TRAITS_V = 3;
 const bark = f => 26.81 * f / (1960 + f) - 0.53;                     // Traunmüller (1990)
 const qtl = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const _ifft = makeFFT(WIN), _re = new Float64Array(WIN), _im = new Float64Array(WIN);
@@ -565,11 +586,11 @@ function gateFrames(F) {
     if (voiced[i] && sm[i] >= sm[i - 1] && sm[i] > sm[i + 1] && sm[i] - dip >= CONFIG.MOMENT.nucDb && i - last >= 5) { nuc.push(i); last = i; dip = Infinity; }
     if (sound[i]) speech++;
   }
-  return (F._gate = { sound, voiced, nuc, speech });
+  return (F._gate = { sound, voiced, nuc, speech, lev });
 }
 function leanTraits(F) {
   const t0 = performance.now(), N = F.N, HB = WIN / 2, BIN = SR / WIN, mag = F.mag, re = _re, im = _im, pre = _pre;
-  const g = gateFrames(F), f0s = [], dfs = [], alphas = [], cpps = [], cpp50s = [], cents = [], centHz = [], cfs = [], fms = [[], [], [], []];
+  const g = gateFrames(F), f0s = [], dfs = [], alphas = [], cpps = [], cpp50s = [], cents = [], centHz = [], cfs = [], fms = [[], [], [], []], levV = [];
   // CPP: real cepstrum of the dB spectrum floored `fl` dB under its peak; cepstral peak in 2–16.7 ms above the regression
   // line over 1–20 ms. v15 used a 30 dB floor, which hides the 2–5 kHz aspiration noise of a breathy voice (it sits more
   // than 30 dB under the F1 peak) and leaves mostly pitch; v15.1 uses 50 dB (research/voice-identity/v15/neutral.md).
@@ -586,7 +607,7 @@ function leanTraits(F) {
     if (!g.voiced[i]) continue;
     const o = i * HB; let eB = 0, eA = 0, eMax = 0;
     for (let k = 1; k < HB; k++) { const p = mag[o + k] ** 2, f = k * BIN; if (f >= 50 && f < 1000) eB += p; else if (f >= 1000 && f <= 5000) eA += p; if (p > eMax) eMax = p; }
-    f0s.push(st100(F.hz[i]));
+    f0s.push(st100(F.hz[i])); levV.push(g.lev[i] + LEVEL_K);
     let fc = 0;
     { let m0 = 0, m1 = 0; for (let k = 2; k < HB; k++) { const p = mag[o + k] ** 2; if (p >= eMax * 1e-3) { const m = mag[o + k]; m0 += m; m1 += m * k * BIN; } }
       fc = m0 > 0 ? m1 / m0 : 0; cents.push(bark(fc)); centHz.push(fc); }
@@ -612,17 +633,20 @@ function leanTraits(F) {
     cpp: qtl(cpps, 0.5), centBark: mean(cents), nucRate: g.speech ? g.nuc.length / (g.speech / FPS) : NaN,
     voicedSec: f0s.length / FPS,
     cpp50: qtl(cpp50s, 0.5), centFmtMean: cfs.length ? mean(cfs) : NaN, centHz: mean(centHz),
-    F1m: qtl(fms[0], 0.5), F2m: qtl(fms[1], 0.5), F3m: qtl(fms[2], 0.5), F4m: qtl(fms[3], 0.5) };
+    F1m: qtl(fms[0], 0.5), F2m: qtl(fms[1], 0.5), F3m: qtl(fms[2], 0.5), F4m: qtl(fms[3], 0.5),
+    // v15.2: recording level — median RMS of the voiced frames and the 10th percentile of all frames (≈ the room), dBFS
+    level_dbfs: qtl(levV, 0.5), noise_dbfs: qtl(g.lev, 0.1) + LEVEL_K };
   for (const k in out) if (typeof out[k] === 'number' && !isFinite(out[k])) out[k] = null;   // JSON-safe (IndexedDB keeps NaN, CSV doesn't)
   out.ms = Math.round(performance.now() - t0);
   return out;
 }
 // the voice's traits: cached on the record (added optional field traits: {v, …}), recomputed when missing or outdated
-// (v 2 = v15.1: + cpp50, centFmtMean, centHz, F1m…F4m)
+// (v 2 = v15.1: + cpp50, centFmtMean, centHz, F1m…F4m; v 3 = v15.2: + level_dbfs, noise_dbfs, clip_pct)
 function traitsOf(v) {
   if (!v) return null;
   if (v.live || (v.traits && v.traits.v === TRAITS_V)) return v.traits;
   v.traits = leanTraits(v.feat);
+  if (v.buffer) v.traits.clip_pct = clipPct(v.buffer);
   if (v.id && window.VoiceStore) VoiceStore.update(v.id, { traits: v.traits }).catch(() => {});
   return v.traits;
 }
@@ -644,11 +668,11 @@ const hueIndex = T => Phi(hueS(T) / CONFIG.HUE.sd);   // 0..1 along the hue path
 function rawU(T) {
   if (!T) return null;
   return { size: traitU(T, 'dF'), lift: traitU(T, 'f0st'), point: traitU(T, 'bright'), edge: traitU(T, 'clarity'),
-    hue: hueIndex(T), light: traitU(T, 'f0st'), chroma: 1 - traitU(T, 'clarity'), spread: traitU(T, 'f0iqr') };
+    hue: hueIndex(T), light: traitU(T, 'f0st'), spread: traitU(T, 'f0iqr') };
 }
 // seconds of voice before each driver is trusted (the slowest of its measures)
 const STABLE = { size: CONFIG.TRAIT.dF.stable, lift: CONFIG.TRAIT.f0st.stable, point: CONFIG.TRAIT.bright.stable, edge: CONFIG.TRAIT.clarity.stable,
-  hue: Math.max(CONFIG.TRAIT.bright.stable, CONFIG.TRAIT.clarity.stable), light: CONFIG.TRAIT.f0st.stable, chroma: CONFIG.TRAIT.clarity.stable, spread: CONFIG.TRAIT.f0iqr.stable };
+  hue: Math.max(CONFIG.TRAIT.bright.stable, CONFIG.TRAIT.clarity.stable), light: CONFIG.TRAIT.f0st.stable, spread: CONFIG.TRAIT.f0iqr.stable };
 const trustOf = (T, k) => clamp((T && T.voicedSec || 0) / STABLE[k], 0, 1);
 // u used for drawing: switched-off drivers → 0.5; live recording → blended in from 0.5 by w = min(1, t / stable)
 function uOf(v, drivers = P.drivers) {
@@ -684,6 +708,26 @@ function resetAudio() { if (_actx) { try { _actx.close(); } catch (e) {} _actx =
 
 // ---------------------------------------------------------------- FFT (radix-2, in place)
 const HANN = new Float64Array(WIN).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1)));
+// v15.2: frame energy Σ|X_k|² (k = 1 … 511 of the Hann-windowed frame) → RMS level of the frame in dBFS (Parseval, ÷ the
+// window's power; RMS re full scale 1, so a full-scale sine reads −3 dBFS, as the synthetic set's levels)
+const LEVEL_K = 10 * Math.log10(2 / (WIN * HANN.reduce((s, w) => s + w * w, 0)));
+// % of samples at or near full scale (|x| ≥ CONFIG.LEVEL.clipAt in any channel), on the audio as recorded / loaded
+function clipPct(buf) {
+  const n = buf.length, ch = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c)), a = CONFIG.LEVEL.clipAt; let k = 0;
+  for (let i = 0; i < n; i++) for (const d of ch) if (d[i] >= a || d[i] <= -a) { k++; break; }
+  return n ? 100 * k / n : 0;
+}
+const fmtDb = x => x == null || !isFinite(x) ? '–' : (x < 0 ? '−' : '') + Math.abs(x).toFixed(0);
+const isQuiet = T => !!T && T.level_dbfs != null && (T.level_dbfs < CONFIG.LEVEL.quiet || (T.noise_dbfs != null && T.level_dbfs - T.noise_dbfs < CONFIG.LEVEL.snr));
+// the level flags of a voice: [label, tooltip] — shown in the readout and on Compare cards, never blocking
+function levelFlags(T) {
+  if (!T) return [];
+  const L = CONFIG.LEVEL, out = [];
+  if (isQuiet(T)) out.push(['quiet', `Recorded quietly: ${fmtDb(T.level_dbfs)} dBFS, ${fmtDb(T.level_dbfs - T.noise_dbfs)} dB over the room (flag under ${fmtDb(L.quiet)} dBFS or ${L.snr} dB). The room noise makes the voice read breathier than it is (Edge, Hue). Record closer to the mic if you can.`]);
+  if (T.clip_pct != null && T.clip_pct > L.clipPct) out.push(['clipped', `${T.clip_pct.toFixed(2)} % of the samples at full scale (over ${L.clipPct} %). Record further from the mic or lower the input gain.`]);
+  return out;
+}
+const flagHtml = T => levelFlags(T).map(([t, tip]) => `<span class="flag" title="${tip}">${t}</span>`).join('');
 function fft(re, im) {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
@@ -1099,23 +1143,39 @@ const _cuspL = new Map();
 function cuspL(h) { const k = Math.round(h); let c = _cuspL.get(k); if (c != null) return c;
   let best = 0; c = 0.5; for (let l = 0.3; l <= 0.97; l += 0.01) { const x = maxChroma(l, k); if (x > best) { best = x; c = l; } } _cuspL.set(k, c); return c; }
 const voiceHue = u => (CONFIG.HUE.start + CONFIG.HUE.span * u) % 360;
+// ---- v15.2: no muddy colour (CONFIG.WARM). warmW: 1 inside the band, smooth fade to 0 over `fade`° outside it.
+function warmW(h) {
+  const W = CONFIG.WARM; h = ((h % 360) + 360) % 360;
+  const d = h < W.h[0] ? Math.min(W.h[0] - h, h + 360 - W.h[1]) : h > W.h[1] ? Math.min(h - W.h[1], W.h[0] + 360 - h) : 0;
+  if (d >= W.fade) return 0; const t = 1 - d / W.fade; return t * t * (3 - 2 * t);
+}
+const warmFloor = h => Math.max(CONFIG.WARM.L, cuspL(h) - CONFIG.WARM.cusp);
+// lightness after the lift: in the band every L under `top` is mapped linearly from [lo, top] to [floor, top] (order kept,
+// never darker than before); outside it unchanged
+function liftL(L, h) {
+  const w = warmW(h); if (!w) return L;
+  const W = CONFIG.WARM, f = warmFloor(h), t = Math.max(W.top, f + 0.04); if (L >= t) return L;
+  const up = f + (t - f) * clamp((L - W.lo) / (t - W.lo), 0, 1);
+  return L + w * Math.max(0, up - L);
+}
+// a palette colour: lightness L (before the lift), hue h, chroma as a share of the gamut maximum at the lifted L and h
+function voiceColour(L, h, share) { const L2 = liftL(L, h); return [L2, maxChroma(L2, h) * clamp(share, 0, 1), h]; }
 const _pal = new Map();
 function paletteOf(v) {
   const u = uOf(v), col = tone(v), dark = hexLab(col.bg)[0] < 50, H = CONFIG.LIGHT;
-  const h0 = P.hueMode === 'theme' ? +P.themeHue : voiceHue(u.hue), spread = lerp2(CONFIG.SPREAD, u.spread), L0 = lerp2(H.L, u.light), cf = lerp2(CONFIG.CHROMA, u.chroma);
-  const key = [h0.toFixed(2), spread.toFixed(2), L0.toFixed(4), cf.toFixed(4), dark].join('|');
+  const h0 = P.hueMode === 'theme' ? +P.themeHue : voiceHue(u.hue), spread = lerp2(CONFIG.SPREAD, u.spread), L0 = lerp2(H.L, u.light), cf = CONFIG.CHROMA;
+  const key = [h0.toFixed(2), spread.toFixed(2), L0.toFixed(4), dark].join('|');
   let pal = _pal.get(key); if (pal) return pal;
   const hues = [h0 - spread, h0, h0 + spread].map(h => (h + 360) % 360), Ls = [L0 - H.step, L0, L0 + H.step];
-  const cols = hues.map((h, i) => {
-    let L = (1 - H.cusp) * Ls[i] + H.cusp * cuspL(h);        // yellows stay light (no olive), blues mid
-    L = dark ? Math.max(L, H.paperDark) : Math.min(L, H.paperLight);
-    return gamutMap(L, maxChroma(L, h) * cf, h);
-  });
+  const Lb = hues.map((h, i) => { const L = (1 - H.cusp) * Ls[i] + H.cusp * cuspL(h);        // blues mid, yellows light …
+    return dark ? Math.max(L, H.paperDark) : Math.min(L, H.paperLight); });
+  const cols = hues.map((h, i) => voiceColour(Lb[i], h, cf));                            // … and no muddy warm colour
   const css = new Map();
   pal = { h0, spread, L0, cf, cols, hex: cols.map(okHex), letterHex: cols.map(c => okHex(letterFor(c))),
-    // moment-nudged colour: k = third (0 low … 2 high), f = vowel front (−1 … 1), l = loudness (−1 … 1), quantised to 5 steps
+    // moment-nudged colour: k = third (0 low … 2 high), f = vowel front (0 back … 4 front), l = loudness (0 soft … 4 loud);
+    // the nudges act before the warm lift, so a moment variant is never muddy either
     nud(k, f, l) { const id = k * 25 + f * 5 + l; let c = css.get(id); if (c) return c;
-      const b = cols[k], M = CONFIG.MOMENT, nb = gamutMap(b[0] + M.vowelL * (f - 2) / 2, b[1] * (1 + M.loudC * (l - 2) / 2), b[2]);
+      const M = CONFIG.MOMENT, nb = voiceColour(Lb[k] + M.vowelL * (f - 2) / 2, hues[k], cf + M.loudC * (l - 2) / 2);
       c = { box: okHex(nb), letter: okHex(letterFor(nb)), ok: nb }; css.set(id, c); return c; } };
   _pal.set(key, pal); if (_pal.size > 60) _pal.delete(_pal.keys().next().value);
   return pal;
@@ -2472,8 +2532,9 @@ async function toggleRecord() {
   catch (e) { setStatus('Microphone blocked — allow it in the browser (the page must be on https or localhost)'); return; }
   const ac = actx(); if (ac.state !== 'running') { try { await ac.resume(); } catch (e) {} }
   const src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
-  const chunks = [], sr0 = ac.sampleRate; let n = 0;
-  proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); n += d.length; };
+  const chunks = [], sr0 = ac.sampleRate, clipA = CONFIG.LEVEL.clipAt; let n = 0, clipN = 0;   // clipN: samples at / near full scale
+  proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d)); n += d.length;
+    for (let i = 0; i < d.length; i++) if (d[i] >= clipA || d[i] <= -clipA) clipN++; };
   src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
   const pcm = () => { const x = new Float32Array(n); let o = 0; for (const c of chunks) { if (o + c.length > n) break; x.set(c, o); o += c.length; } return x; };
   const toBuf = () => { const b = new AudioBuffer({ length: Math.max(1, n), numberOfChannels: 1, sampleRate: sr0 }); b.copyToChannel(pcm(), 0); return b; };
@@ -2488,14 +2549,21 @@ async function toggleRecord() {
   let busy = false, rev = 0;
   const liveTick = async () => {
     if (busy || n < sr0 * 1.2) return; busy = true;
-    try { const feat = analyse(await toMono16k(toBuf())), traits = leanTraits(feat);
+    try { const feat = analyse(await toMono16k(toBuf())), traits = leanTraits(feat); traits.clip_pct = n ? 100 * clipN / n : 0;
       if (micRec) { state.live = { name: 'Recording…', feat, traits, live: true, uid: 'live', rev: ++rev, keyword: '', transcript: '' }; syncStage(); updateReadout(); redrawPoster(); } }
     catch (e) { console.warn('live analysis', e); }
     busy = false; };
   const badge = $('recBadge'), t0 = Date.now();
+  // level guard (v15.2): the median level of the voiced frames so far, and the share of clipped samples so far (= what the
+  // saved voice will carry as level_dbfs / clip_pct)
   const timer = setInterval(() => { const s = (Date.now() - t0) / 1000, T = state.live && state.live.traits;
     const vs = T ? T.voicedSec : 0;   // counted in seconds of voice (what the traits need), not clip time
-    badge.textContent = `● REC ${s.toFixed(0)} s · voice ${vs.toFixed(1)} of ${CONFIG.SHORT_S} s ${vs < CONFIG.SHORT_S ? '· read on' : '· enough'}`; }, 250);
+    const ok = T && T.voicedSec >= 0.5, lv = ok ? T.level_dbfs : null, cp = n ? 100 * clipN / n : 0, L = CONFIG.LEVEL;
+    const warn = [cp > L.clipPct ? 'Too loud: clipping' : '', ok && isQuiet(T) ? 'Too quiet: move closer to the mic' : ''].filter(Boolean);
+    badge.innerHTML = `● REC ${s.toFixed(0)} s · voice ${vs.toFixed(1)} of ${CONFIG.SHORT_S} s ${vs < CONFIG.SHORT_S ? '· read on' : '· enough'} · level ${fmtDb(lv)} dBFS`
+      + (ok && T.noise_dbfs != null ? ` · SNR ${fmtDb(lv - T.noise_dbfs)} dB` : '')
+      + (warn.length ? '<br>' + warn.map(w => `<span class="warn">${w}</span>`).join('') : '');
+    badge.classList.toggle('bad', warn.length > 0); }, 250);
   const liveTimer = setInterval(liveTick, CONFIG.LIVE_EVERY_MS);
   badge.style.display = 'block'; btns.forEach(b => { b.classList.add('on'); b.textContent = '■ Stop'; });
   setLocked(true);
@@ -2549,7 +2617,6 @@ const fmtTrait = (d, T) => {
     case 'edge': { const c = clarityOf(T), u = traitU(T, 'clarity'); return `clarity ${n(c, 1)} dB · ${c == null ? '' : u > 0.67 ? 'breathy' : u < 0.33 ? 'clear' : 'medium'}`; }
     case 'hue': return P.hueMode === 'theme' ? `theme ${Math.round(P.themeHue)}°` : `h ${Math.round(voiceHue(hueIndex(T)))}° ← brightness + breath`;
     case 'light': return `pitch ${n(hz)} Hz`;
-    case 'chroma': return `clarity ${n(clarityOf(T), 1)} dB (CPP ${n(T.cpp50, 1)}, pitch-corrected)`;
     case 'spread': return `pitch range ${n(T.f0iqr, 1)} st (weak)`;
   }
 };
@@ -2588,13 +2655,14 @@ function updateReadout() {
     const x = id === 'hue' && P.hueMode === 'theme' ? null : r ? r[id] : null;
     i.style.width = x == null ? '0' : Math.max(3, x * 100) + '%';
     i.classList.toggle('prov', !!T && trustOf(T, id) < 1);
-    if (id === 'hue') i.style.background = x == null ? '' : okHex([0.72, 0.13, voiceHue(x)]);
+    if (id === 'hue') i.style.background = x == null ? '' : okHex(voiceColour(0.72, voiceHue(x), CONFIG.CHROMA));
     row.querySelector('.ms').textContent = fmtTrait(d, T);
   });
   document.querySelectorAll('#readout .chip').forEach(c => c.classList.toggle('on', isOn(c.dataset.d)));
   const note = $('provNote');
-  if (note) note.textContent = !T ? '' : T.voicedSec < CONFIG.SHORT_S ? `Provisional: ${T.voicedSec.toFixed(1)} s of voice (hatched bars need more: read the whole passage, ≈ ${CONFIG.SHORT_S} s of voice).`
-    : `${T.voicedSec.toFixed(1)} s of voice${trustOf(T, 'spread') < 1 ? ' (Spread, a weak trait, stays hatched below ' + STABLE.spread + ' s)' : ''}.`;
+  if (note) note.innerHTML = !T ? '' : flagHtml(T) + (T.voicedSec < CONFIG.SHORT_S ? `Provisional: ${T.voicedSec.toFixed(1)} s of voice (hatched bars need more: read the whole passage, ≈ ${CONFIG.SHORT_S} s of voice).`
+    : `${T.voicedSec.toFixed(1)} s of voice${trustOf(T, 'spread') < 1 ? ' (Spread, a weak trait, stays hatched below ' + STABLE.spread + ' s)' : ''}.`)
+    + (T.level_dbfs != null ? ` Level ${fmtDb(T.level_dbfs)} dBFS.` : '');
   const tl = $('timeLbl'); if (tl) tl.textContent = v && !v.live ? `${v.feat.durSec.toFixed(1)} s · ${T ? T.voicedSec.toFixed(1) : '–'} s voice${T && T.voicedSec < CONFIG.SHORT_S ? ' · provisional' : ''}` : v ? 'recording…' : '–';
 }
 // ---- parameter controls (data-p) and segmented controls (data-seg)
@@ -2618,7 +2686,7 @@ function syncControls() {
     const val = el.previousElementSibling && el.previousElementSibling.querySelector('.val'); if (val) val.textContent = el.value;
   });
   document.querySelectorAll('[data-seg]').forEach(s => { const cur = SEGS[s.dataset.seg].get(); s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === cur)); });
-  $('themeHueSw').value = okHex(gamutMap(0.7, 0.14, +P.themeHue));
+  $('themeHueSw').value = okHex(voiceColour(0.7, +P.themeHue, CONFIG.CHROMA));
   syncPanels();
 }
 function syncPanels() {
@@ -2637,7 +2705,7 @@ document.querySelectorAll('[data-p]').forEach(el => {
     if (key === 'wordAmt' && P.marks === 'ipa' && P.wordMix > 0) P.wordMix = P.wordAmt;
     if (key === 'bgColor') P.tone = 'custom';
     const val = el.previousElementSibling && el.previousElementSibling.querySelector('.val'); if (val) val.textContent = el.value;
-    if (key === 'themeHue') $('themeHueSw').value = okHex(gamutMap(0.7, 0.14, +P.themeHue));
+    if (key === 'themeHue') $('themeHueSw').value = okHex(voiceColour(0.7, +P.themeHue, CONFIG.CHROMA));
     syncControls(); saveSettings(); updateReadout(); redrawPoster(); scheduleCompare();
   });
 });
@@ -2750,7 +2818,7 @@ async function renderCompare() {
     const cv = document.createElement('canvas'), W = 460, H = Math.round(W * AR); cv.width = W; cv.height = H;
     card.appendChild(cv);
     const T = traitsOf(v);
-    card.insertAdjacentHTML('beforeend', `<div class="t">${v.name}<span>${v.feat.durSec.toFixed(1)} s · ${T.voicedSec.toFixed(1)} s voice</span></div><div class="mini">${miniReadout(v)}</div>`);
+    card.insertAdjacentHTML('beforeend', `<div class="t"><b>${v.name}${flagHtml(T)}</b><span>${v.feat.durSec.toFixed(1)} s · ${T.voicedSec.toFixed(1)} s voice</span></div><div class="mini">${miniReadout(v)}</div>`);
     card.onclick = () => { stop(); state.current = i; refreshVoiceUI(); setView('poster'); };
     grid.appendChild(card);
     await new Promise(r => setTimeout(r, 0)); if (job !== _cmpJob) return;
@@ -2768,7 +2836,8 @@ function exportSheet() {
     list.forEach(([v, i], k) => { const X = gap + (k % cols) * (cw + gap), Y = gap + Math.floor(k / cols) * (ch + lab + gap);
       const t = document.createElement('canvas'); t.width = cw; t.height = ch; withVoice(i, () => renderFull(t.getContext('2d'), cw, ch));
       x.drawImage(t, X, Y); x.fillStyle = '#111'; x.font = '600 26px Inter, sans-serif'; x.fillText(v.name, X, Y + ch + 36);
-      x.font = '400 20px "JetBrains Mono", monospace'; x.fillStyle = '#666'; x.textAlign = 'right'; x.fillText(`${traitsOf(v).voicedSec.toFixed(1)} s voice`, X + cw, Y + ch + 36); x.textAlign = 'left'; });
+      x.font = '400 20px "JetBrains Mono", monospace'; x.fillStyle = '#666'; x.textAlign = 'right';
+      const T = traitsOf(v), fl = levelFlags(T).map(f => f[0]); x.fillText(`${fl.length ? fl.join(' · ') + ' · ' : ''}${T.voicedSec.toFixed(1)} s voice`, X + cw, Y + ch + 36); x.textAlign = 'left'; });
     c.toBlob(b => { download(b, 'compare-sheet.png'); setStatus(''); }, 'image/png');
   }, 30);
 }
@@ -2776,14 +2845,15 @@ function exportSheet() {
 function exportCSV() {
   const saved = state.voices.filter(v => v.id); if (!saved.length) { setStatus('No saved voices yet'); return; }
   // raw values to re-fit CONFIG on a real cohort: TRAIT bounds (dF_hz, f0_st, bright_bark, clarity_db, f0iqr_st), CLARITY
-  // (cpp50_db on f0_st), HUE.sd (hue_s); plus the formants, the centroid and the v15 measures (cpp30_db, centBark) for comparison
-  const cols = ['name', 'voiced_s', 'dur_s', 'voiced_ratio', 'f0_hz', 'f0_st', 'f0iqr_st', 'dF_hz', 'F1_hz', 'F2_hz', 'F3_hz', 'F4_hz',
+  // (cpp50_db on f0_st), HUE.sd (hue_s); plus the formants, the centroid and the v15 measures (cpp30_db, centBark) for comparison;
+  // v15.2: the recording level (level_dbfs, noise_dbfs: drop or re-take voices under CONFIG.LEVEL.quiet) and clip_pct
+  const cols = ['name', 'voiced_s', 'dur_s', 'voiced_ratio', 'level_dbfs', 'noise_dbfs', 'clip_pct', 'f0_hz', 'f0_st', 'f0iqr_st', 'dF_hz', 'F1_hz', 'F2_hz', 'F3_hz', 'F4_hz',
     'cpp50_db', 'clarity_db', 'bright_bark', 'centroid_hz', 'centBark_v15', 'cpp30_db_v15', 'alpha_db', 'nucRate', 'hue_s', 'hue_deg',
     ...DRIVERS.filter(d => d.grp !== 'moment').map(d => 'u_' + d.id)];
   const q = x => { const s = x == null ? '' : typeof x === 'number' ? (isFinite(x) ? +x.toFixed(4) : '') + '' : String(x); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [cols.join(',')];
   for (const v of saved) { const T = traitsOf(v), r = rawU(T);
-    lines.push([v.name, T.voicedSec, v.feat.durSec, T.voicedSec / v.feat.durSec, T.f0st == null ? null : 100 * 2 ** (T.f0st / 12), T.f0st, T.f0iqr, T.dF,
+    lines.push([v.name, T.voicedSec, v.feat.durSec, T.voicedSec / v.feat.durSec, T.level_dbfs, T.noise_dbfs, T.clip_pct, T.f0st == null ? null : 100 * 2 ** (T.f0st / 12), T.f0st, T.f0iqr, T.dF,
       T.F1m, T.F2m, T.F3m, T.F4m, T.cpp50, clarityOf(T), T.centFmtMean, T.centHz, T.centBark, T.cpp, T.alpha, T.nucRate, hueS(T), voiceHue(hueIndex(T)),
       ...DRIVERS.filter(d => d.grp !== 'moment').map(d => r[d.id])].map(q).join(',')); }
   download(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }), `voice-traits-${new Date().toISOString().slice(0, 10)}.csv`);

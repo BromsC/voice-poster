@@ -11,6 +11,8 @@
 //   brightness centHz (centroid of the top 30 dB, Hz), centRel = centHz / ΔF, centFmt = centroid − mean of F1–F3 (Bark),
 //              ltas (LTAS slope 150 Hz – 5 kHz, dB/oct)
 //   formants   F1m…F4m (medians, Hz) - raw values for re-fitting on a real cohort
+// v15.2 adds the recording level (as docs/v15-voice.html): levelDb = median RMS level of the voiced frames (dBFS, RMS re
+//   full scale = 1, so a full-scale sine is −3 dBFS: the synth's convention), noiseDb = 10th percentile of all frames (dBFS)
 import { polyRoots, makeFFT } from '../../../docs/shape/dsp.js';
 
 const SR = 16000, WIN = 1024, HB = 512, BIN = SR / WIN, FPS = 50;
@@ -20,6 +22,8 @@ const st = hz => 12 * Math.log2(hz / 100);
 const bark = f => 26.81 * f / (1960 + f) - 0.53;
 const HANN = Float64Array.from({ length: WIN }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1)));   // analyse()'s window
 const RW = Float64Array.from({ length: 401 }, (_, n) => { let s = 0; for (let i = 0; i < WIN; i++) s += HANN[i] * HANN[(i + n) % WIN]; return s; });   // its circular autocorrelation
+// frame energy Σ|X_k|² (k = 1 … 511, Hann window) → RMS level of the frame in dBFS (Parseval; ÷ the window's power)
+export const LEVEL_K = 10 * Math.log10(2 / (WIN * HANN.reduce((s, w) => s + w * w, 0)));
 const BANDW = Float64Array.from({ length: HB + 1 }, (_, k) => (k * BIN >= 1500 && k * BIN <= 5000 ? 1 : 0));
 const med = a => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
 const avg = a => { const s = a.filter(Number.isFinite); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : NaN; };
@@ -69,6 +73,7 @@ export function leanTraits(F) {
   for (let i = 0; i < N; i++) { let e = 0; for (let k = 1; k < HB; k++) e += mag[i * HB + k] ** 2; lev[i] = 10 * Math.log10(e + 1e-12); }
   const floor = Math.min(q(lev, 0.1), q(lev, 0.95) - 30), sound = Uint8Array.from(lev, v => v > floor + 12 ? 1 : 0);
   const pre = Float64Array.from({ length: HB + 1 }, (_, k) => 1 + 0.97 * 0.97 - 2 * 0.97 * Math.cos(2 * Math.PI * k / WIN)); // pre-emphasis |1-0.97z^-1|^2
+  const levV = [];
   for (let i = 0; i < N; i++) {
     const o = i * HB; let eB = 0, eA = 0, eV = 0, eMax = 0;
     for (let k = 1; k < HB; k++) { const p = mag[o + k] ** 2, f = k * BIN; if (f >= 50 && f < 1000) eB += p; else if (f >= 1000 && f <= 5000) eA += p;
@@ -76,7 +81,7 @@ export function leanTraits(F) {
     bandDb[i] = 10 * Math.log10(eV + 1e-12);
     const hz = F.hz[i];
     if (!sound[i] || !(hz > 60 && hz < 500)) continue;
-    voiced[i] = 1; f0s.push(st(hz));
+    voiced[i] = 1; f0s.push(st(hz)); levV.push(lev[i] + LEVEL_K);
     // brightness: centroid of the bins within 30 dB of the frame's peak (level-free), in Bark
     let fc = 0;
     { let m0 = 0, m1 = 0; for (let k = 2; k < HB; k++) { const p = mag[o + k] ** 2; if (p >= eMax * 1e-3) { const m = mag[o + k]; m0 += m; m1 += m * k * BIN; } }
@@ -169,6 +174,7 @@ export function leanTraits(F) {
     out.centFmtTrim = avg(sv.slice(lo, hi));
     let ws = 0, wv = 0; for (const [i, v] of C.cfFrame) { const w = 10 ** (bandDb[i] / 10); ws += w; wv += w * v; } out.centFmtW = wv / ws;
     let ws2 = 0, wv2 = 0; for (const [i, v] of C.cfFrame) { const w = 10 ** (bandDb[i] / 20); ws2 += w; wv2 += w * v; } out.centFmtW2 = wv2 / ws2; }
+  out.levelDb = q(levV, 0.5); out.noiseDb = q(lev, 0.1) + LEVEL_K;
   out.centHz = avg(C.centHz); out.centRel = out.centHz / out.dF;
   for (let j = 1; j <= 4; j++) out['F' + j + 'm'] = med(C['F' + j]);
   { let sx = 0, sy = 0, sxx = 0, sxy = 0, c = 0; for (let k = Math.ceil(150 / BIN); k <= Math.floor(5000 / BIN); k++) { const x = Math.log2(k * BIN), y = 10 * Math.log10(ltas[k] + 1e-20); sx += x; sy += y; sxx += x * x; sxy += x * y; c++; }

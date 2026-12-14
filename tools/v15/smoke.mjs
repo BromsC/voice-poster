@@ -1,6 +1,8 @@
 // Headless smoke test of docs/v15-voice.html (and docs/index.html with --page index.html): a returning v14 visitor
 // (voice-poster:settings with mode 'shell' + sg* keys), a saved recording without `traits` and one with v15 (version 1) traits. Loads, checks for page
 // errors, clicks every button / segment / switch, checks the record got its traits. Usage: node tools/v15/smoke.mjs [--page x.html]
+// v15.2: then a returning v15.1 visitor (drivers saved with chroma: false, a record with version-2 traits): no Chroma switch,
+// the stale key is dropped, the record gets level_dbfs / noise_dbfs / clip_pct.
 import { loadPlaywright, serveDocs, watchErrors } from '../shape/browser.mjs';
 const pageName = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'v15-voice.html';
 const { chromium } = loadPlaywright(), srv = await serveDocs(), browser = await chromium.launch();
@@ -52,6 +54,20 @@ check(st2.settings.drivers && typeof st2.settings.drivers.size === 'boolean', 'd
 // 4. reload as a returning v15 visitor
 await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => typeof state !== 'undefined' && state.ready, null, { timeout: 30000 });
 check(errs.length === errs0, 'reload without errors ' + errs.slice(errs0).join(' | '));
+// 5. a returning v15.1 visitor: Chroma was a driver (saved off), traits version 2 on a stored record
+await page.evaluate(async () => {
+  const s = JSON.parse(localStorage.getItem('voice-poster:settings')); s.settings.drivers = { ...s.settings.drivers, chroma: false, edge: false };
+  localStorage.setItem('voice-poster:settings', JSON.stringify(s));
+  const r = (await VoiceStore.list())[0]; await VoiceStore.update(r.id, { traits: { ...r.traits, v: 2, level_dbfs: undefined, clip_pct: undefined } }); });
+await page.reload({ waitUntil: 'load' }); await page.waitForFunction(() => typeof state !== 'undefined' && state.ready, null, { timeout: 30000 });
+check(errs.length === errs0, 'v15.1 visitor (chroma: false saved) loads without errors ' + errs.slice(errs0).join(' | '));
+check(await page.evaluate(() => !DRIVER_IDS.includes('chroma') && !document.querySelector('#readout [data-d=chroma]') && !('chroma' in P.drivers) && P.drivers.edge === false),
+  'no Chroma switch; the saved chroma key is dropped, the other switches kept');
+check(await page.evaluate(() => state.voices.every(v => v.traits.v === TRAITS_V && Number.isFinite(v.traits.level_dbfs) && Number.isFinite(v.traits.noise_dbfs) && Number.isFinite(v.traits.clip_pct))),
+  'every voice has level_dbfs / noise_dbfs / clip_pct (version-2 traits recomputed)');
+await page.click('#tabCompare'); await page.waitForTimeout(500); await page.click('#tabPoster'); await page.waitForTimeout(200);
+check(errs.length === errs0, 'Compare with level flags without errors ' + errs.slice(errs0).join(' | '));
+await page.evaluate(() => setDrivers(allDrivers()));
 await page.screenshot({ path: process.env.SHOT || '/tmp/v15-smoke.png' });
 await browser.close(); await srv.close();
 console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

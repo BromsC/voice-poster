@@ -17,7 +17,7 @@ function icc(g) { const k = mean(g.map(a => a.length)), all = g.flat(), m = mean
   return { icc: (msb - msw) / (msb + (k - 1) * msw), sdB: Math.sqrt(Math.max(1e-12, (msb - msw) / k)) }; }
 const ref = C.filter(c => c.level === -25 && c.len === 30), spks = [...new Set(ref.map(c => c.spk))];
 const out = { drivers: {}, hue: {} }, L = ['| driver | ICC of u | r with F0 | sex AUC | drift −40 | −10 |', '|---|---|---|---|---|---|'];
-for (const d of ['size', 'lift', 'point', 'edge', 'hue', 'light', 'chroma', 'spread']) {
+for (const d of ['size', 'lift', 'point', 'edge', 'hue', 'light', 'chroma', 'spread'].filter(d => ref.every(c => c.u && c.u[d] != null))) {   // v15.2: no Chroma driver
   const I = icc(spks.map(s => ref.filter(c => c.spk === s).map(c => c.u[d])));
   const r = corr(spks.map(s => mean(ref.filter(c => c.spk === s).map(c => c.u[d]))), spks.map(s => mean(ref.filter(c => c.spk === s).map(c => c.T.f0st))));
   const a = auc(ref.filter(c => c.sex === 'f').map(c => c.u[d]), ref.filter(c => c.sex === 'm').map(c => c.u[d]));
@@ -31,8 +31,9 @@ const sp = Object.fromEntries(spks.map(s => [s, mean(ref.filter(c => c.spk === s
 const span = sx => { const a = spks.filter(s => (MEN.includes(s) ? 'm' : 'f') === sx).map(s => sp[s]); return Math.max(...a) - Math.min(...a); };
 const deg = s => Math.round((sp[s] + 135) % 360);
 let band = 0; for (let a = 0; a < 360; a++) band = Math.max(band, spks.filter(s => ((deg(s) - a + 360) % 360) < 30).length);
-out.hue = { within: med(wi), between: med(be), spanM: span('m'), spanF: span('f'), band, list: Object.fromEntries(spks.sort((a, b) => sp[a] - sp[b]).map(s => [s, deg(s)])) };
-L.push('', `hue: within-speaker median Δh ${out.hue.within.toFixed(1)}°, between ${out.hue.between.toFixed(1)}°, span men ${out.hue.spanM.toFixed(0)}°, women ${out.hue.spanF.toFixed(0)}°, most speakers in one 30° band: ${band} of ${spks.length}`);
+const hueAuc = auc(ref.filter(c => c.sex === 'f').map(c => pos(c.hue)), ref.filter(c => c.sex === 'm').map(c => pos(c.hue)));
+out.hue = { within: med(wi), between: med(be), spanM: span('m'), spanF: span('f'), band, auc: hueAuc, list: Object.fromEntries(spks.sort((a, b) => sp[a] - sp[b]).map(s => [s, deg(s)])) };
+L.push('', `hue: within-speaker median Δh ${out.hue.within.toFixed(1)}°, between ${out.hue.between.toFixed(1)}°, span men ${out.hue.spanM.toFixed(0)}°, women ${out.hue.spanF.toFixed(0)}°, most speakers in one 30° band: ${band} of ${spks.length}, sex AUC of hue ${hueAuc.toFixed(2)}`);
 L.push('hue list (green → yellow): ' + Object.entries(out.hue.list).map(([s, h]) => `${s} ${h}°`).join(', '));
 if (process.argv[4]) fs.writeFileSync(process.argv[4], JSON.stringify(out, null, 1));
 console.log(L.join('\n'));

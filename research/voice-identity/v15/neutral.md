@@ -1,5 +1,8 @@
 # v15.1 — pitch and sex out of Point, Edge, Hue and Chroma; voiced-second thresholds; one form
 
+> **v15.2** (`level-colour.md`): recording level guard; Chroma is no longer a driver (fixed share of the gamut maximum,
+> Loudness nudge only); no muddy colour. The level drift below goes towards *breathier* (first written as clearer).
+
 All numbers are **synthetic voices** (`tools/shape/synth.mjs`). The correction coefficients and the trait bounds in
 `CONFIG` are marked *RE-FIT FROM THE REAL COHORT*; the traits CSV (Compare ▸ More ▸ Export traits) carries every raw
 value needed for that (see the end of this file).
@@ -75,8 +78,9 @@ corrected measures is leave-one-speaker-out (the line is fitted without the spea
 pitch (fewer, wider harmonics above the floor for a high voice); a 50 dB floor keeps the ICC, halves the pitch lean
 (r −0.49) and the residual line takes out the rest. It separates the same-F0 pairs by 1.6–3.3 between-speaker SDs and
 is stable after 6 voiced seconds. HNR and H1*–H2* fail the pitch criterion; uncorrected H1–H2 sits on the limit.
-Weak point: a −40 dBFS recording reads 0.66 SD clearer (the noise floor sits under the 50 dB floor): the level guard
-of the recorder matters.
+Weak point: a −40 dBFS recording drifts 0.66 SD — towards **breathier**, not clearer as first written here (v15.2,
+`level-colour.md`: the room noise fills the valleys between the harmonics and CPP drops; the drift depends only on the
+signal-to-noise ratio): the level guard of the recorder matters.
 
 ## 4. Brightness (Point, Hue)
 
@@ -125,7 +129,9 @@ Target sex AUC ≤ 0.7 for Point, Edge, Hue, Chroma: met (0.55–0.67). On the 8
 barely registers): Point 0.69, Edge 0.51, Hue 0.67, Chroma 0.51.
 
 **Level**: Edge / Chroma / Hue drift 0.9–1.1 SD at −40 dBFS (8-speaker set: 2.1 SD, its clarity spread is small):
-a very quiet recording reads clearer, because the 50 dB floor reaches the noise floor. At −10 dBFS all ≤ 0.1 SD.
+a very quiet recording reads breathier (corrected in v15.2: once the room noise reaches the 50 dB floor it fills the valleys
+between the harmonics and CPP drops). At −10 dBFS all ≤ 0.1 SD. v15.2 adds the level guard (`level-colour.md`) and
+removes Chroma as a driver.
 
 ## 6. Hue per speaker
 
