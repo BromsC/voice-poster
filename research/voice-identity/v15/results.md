@@ -1,5 +1,10 @@
 # v15 "Voice" — measurements
 
+> **v15.1** (`neutral.md`): Point, Edge, Hue and Chroma now use pitch- and size-neutral measures (brightness re the
+> formants, CPP with the pitch line taken out), Point's lobe count is 4–6, thresholds are in seconds of voice, and
+> **Pillows and Star are removed** (Cell is the only Voice body; Chladni stays). The phase-1 tables below are v15 as
+> measured then; the driver table is updated to v15.1.
+
 Synthetic set from `research/voice-identity/tools/wavs.mjs` (8 speakers × 3 takes at −25 dBFS / 30 s, plus take 1 at
 6 s, 15 s, −40 and −10 dBFS). Rendered with the page's own code (`tools/v15/render15.mjs`, mono grain, 24 × 34 ink
 vectors), scored with `tools/v15/idstats15.mjs` (1 − Pearson, leave-one-out nearest neighbour). Checks:
@@ -20,8 +25,8 @@ vectors), scored with `tools/v15/idstats15.mjs` (1 − Pearson, leave-one-out ne
 | Chladni, fixed 60 Hz | 50 % | 33 % / 67 % / 50 % | 0.45 | 50 % | 58 % | 63 % | 47 % |
 
 - **Default form: Cell** — best still ID, meets the same-sex targets (≥ 60 % per group, ≥ 70 % overall) and is the
-  folded, soft, crescent-shaded one. Star is within 10 points; Pillows misses the men's target. Both stay selectable
-  under Shape ▸ More ▸ Form, marked "candidate".
+  folded, soft, crescent-shaded one. Star is within 10 points; Pillows misses the men's target. (v15: both stayed selectable
+  under Shape ▸ More ▸ Form, marked "candidate"; v15.1 removes them.)
 - **Growth 50/50** (front / anywhere): same still ID as 70/30, earlier ID (+8–12 points at 25–75 %) → default 0.5.
 - **Chladni tuned to the speaker's median F0** (5th resonance) beats a fixed plate by 17 points → default.
 
@@ -56,11 +61,11 @@ Speaker hues: low-m 163°, mid-m 264°, bright-m 293°, twin-b 315°, twin-a 354
 |---|---|---|---|---|---|
 | Size | ΔF = (F4 − F1)/3, LPC 16 | 1300 → 875 Hz | body radius 0.26–0.34 of the width (× Size); Chladni plate width | longer vocal tract → bigger body | u 0.5: radius 0.30 |
 | Lift | F0 median | 80 → 300 Hz | aspect 0.88–1.14 + centre ±0.035 W; Chladni: plate tuning + height | higher voice → taller, sits higher | aspect 1.01, centred; plate tuned to 155 Hz |
-| Point | brightness: Bark centroid of the top 30 dB | 5.0 → 7.8 Bark | lobes 3–8 + sharpness 1–8; Chladni resonance Q 30–120 | darker → few round lobes, brighter → many sharp points | 5.5 lobes, p 4.5; Q 60 |
-| Edge | CPP | 23.3 → 14.1 dB | rim scatter 0.004–0.074 W; Chladni sand scatter | breathy → soft, dusty rim; clear → crisp | scatter ≈ 0.030 W |
-| Hue | ⅔ brightness + ⅓ breathiness | s −0.04 → 0.92 | h = 135° + 330°·u | dark, clear → green / blue; bright, breathy → red / orange / yellow | 300° (violet); Theme mode: the picked hue |
+| Point | brightness re the formants: Bark centroid of the top 30 dB − mean Bark(F1–F3), mean of voiced frames (v15.1) | −5.72 → −3.47 Bark | lobes 4–6 + sharpness 1–8; Chladni resonance Q 30–120 | darker → few round lobes, brighter → more, sharper points | 5 lobes, p 4.5; Q 60 |
+| Edge | clarity: CPP (50 dB floor) + 0.232·(F0 st − 8.8) (v15.1) | 26.3 → 15.9 dB | rim scatter 0.004–0.074 W; Chladni sand scatter | breathy → soft, dusty rim; clear → crisp | scatter ≈ 0.030 W |
+| Hue | s = 0.4·z(brightness) + 0.6·z(breathiness), u = Φ(s / 0.76) (v15.1) | z from the bounds above | h = 135° + 330°·u | dark, clear → green / blue; bright, breathy → red / orange / yellow | 300° (violet); Theme mode: the picked hue |
 | Lightness | F0 median | 80 → 300 Hz | L 0.63–0.745 (thirds ± 0.1, 40 % pull to the hue's cusp) | higher voice → lighter | L 0.69 |
-| Chroma | CPP (clear → high) | 23.3 → 14.1 dB, inverted | 100 → 60 % of the gamut maximum | clearer voice → more saturated | 80 % |
+| Chroma | clarity (clear → high) | 26.3 → 15.9 dB, inverted | 100 → 60 % of the gamut maximum | clearer voice → more saturated | 80 % |
 | Spread | F0 IQR (weak trait) | 0.8 → 4 st | ±22–60° between the three colours | wider pitch range → colours further apart | ±41° |
 | Loudness | dB re the speaker's median voiced level | ±(analyse loudness × 40 dB) | grain weight ×0.3–2.2 per moment; chroma × (1 ± 0.25) | louder moments → heavier grain, more saturated | 0 dB: weight 1, chroma × 1 |
 | Melody | st re the speaker's median (pitchN × 9) | ±9 st | front leans (0.25), lobes wind 0.1 rad/st, colour third (±1 st) | rising pitch leans the front, winds the lobes, picks the colour | 0 st: no lean, no winding, middle colour |

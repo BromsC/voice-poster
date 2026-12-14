@@ -6,7 +6,7 @@ import { loadPlaywright, serveDocs } from '../../../tools/shape/browser.mjs';
 const { chromium } = loadPlaywright();
 const srv = await serveDocs(), b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1200, height: 900 } });
 const errs = []; pg.on('pageerror', e => errs.push(e.message));
-await pg.goto(srv.url + '/index.html');
+await pg.goto(srv.url + '/v14-stack.html');   // the v14 tool (index.html is v15)
 await pg.waitForFunction(() => typeof state !== 'undefined' && state.voices.length > 0 && typeof P5 !== 'undefined', null, { timeout: 90000 });
 const b64 = fs.readFileSync(process.argv[2]).toString('base64');
 const res = await pg.evaluate(async b64 => {

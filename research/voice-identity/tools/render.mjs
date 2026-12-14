@@ -1,4 +1,4 @@
-// Research render harness (dev only, not served). Loads docs/index.html headlessly, decodes WAVs (from the
+// Research render harness (dev only, not served). Loads docs/v14-stack.html (the v14 tool) headlessly, decodes WAVs (from the
 // scratchpad, never committed), and renders posters with the page's own renderer at given growth progress.
 //   node render.mjs job.json
 // job = { out: 'sheet.png' | null, vectors: 'vec.json' | null, cols, cellW = 220, scale = 1, type = false,
@@ -17,7 +17,7 @@ const job = Object.assign({ cols: 4, cellW: 220, scale: 1, type: false }, JSON.p
 const { chromium } = loadPlaywright();
 const srv = await serveDocs(), b = await chromium.launch(), pg = await b.newPage({ viewport: { width: 1200, height: 900 } });
 const errs = []; pg.on('pageerror', e => errs.push(e.message));
-await pg.goto(srv.url + '/index.html');
+await pg.goto(srv.url + '/v14-stack.html');   // the v14 tool (index.html is v15)
 await pg.waitForFunction(() => typeof state !== 'undefined' && state.voices.length > 0 && typeof P5 !== 'undefined', null, { timeout: 90000 });
 await pg.addScriptTag({ content: fs.readFileSync(path.join(HERE, 'proto-organism.js'), 'utf8') });
 { // the palette proposal (palette.mjs) as a browser script: window.VPAL

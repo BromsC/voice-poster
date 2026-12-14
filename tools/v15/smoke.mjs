@@ -1,5 +1,5 @@
 // Headless smoke test of docs/v15-voice.html (and docs/index.html with --page index.html): a returning v14 visitor
-// (voice-poster:settings with mode 'shell' + sg* keys) and a saved recording without `traits`. Loads, checks for page
+// (voice-poster:settings with mode 'shell' + sg* keys), a saved recording without `traits` and one with v15 (version 1) traits. Loads, checks for page
 // errors, clicks every button / segment / switch, checks the record got its traits. Usage: node tools/v15/smoke.mjs [--page x.html]
 import { loadPlaywright, serveDocs, watchErrors } from '../shape/browser.mjs';
 const pageName = process.argv.includes('--page') ? process.argv[process.argv.indexOf('--page') + 1] : 'v15-voice.html';
@@ -16,15 +16,18 @@ await page.evaluate(async () => {
     let v = 0; for (let h = 1; h <= 10; h++) v += Math.sin(ph * h) / h; d[i] = 0.3 * v * env; }
   for (const r of await VoiceStore.list()) await VoiceStore.remove(r.id);
   await VoiceStore.add({ name: 'Old record', transcript: 'hej hopp', keyword: '', audio: VoiceStore.encodeWav(buf), dur: 6, source: 'poster' });
+  // a v15 record: traits cached as version 1 (no cpp50 / centFmtMean) → v15.1 must recompute and store version 2
+  await VoiceStore.add({ name: 'v15 record', transcript: '', keyword: '', audio: VoiceStore.encodeWav(buf), dur: 6, source: 'poster',
+    traits: { v: 1, f0st: 5, f0iqr: 2, dF: 1000, alpha: -15, cpp: 20, centBark: 6, nucRate: 4, voicedSec: 3 } });
 });
 const errs0 = errs.length;
 // 2. load v15
 await page.goto(srv.url + '/' + pageName, { waitUntil: 'load' });
 await page.waitForFunction(() => typeof state !== 'undefined' && state.ready, null, { timeout: 30000 });
 check(errs.length === errs0, 'load without page errors ' + errs.slice(errs0).join(' | '));
-check(await page.evaluate(() => state.voices.length === 1 && !!state.voices[0].traits && state.voices[0].traits.v === 1), 'stored record loaded, traits computed');
+check(await page.evaluate(() => state.voices.length === 2 && state.voices.every(v => v.traits && v.traits.v === TRAITS_V && v.traits.cpp50 != null)), 'stored records loaded, traits computed (old record: none; v15 record: version 1 → recomputed)');
 await page.waitForTimeout(800);
-check(await page.evaluate(async () => !!(await VoiceStore.list())[0].traits), 'traits cached on the record');
+check(await page.evaluate(async () => (await VoiceStore.list()).every(r => r.traits && r.traits.v === TRAITS_V)), 'traits (version ' + await page.evaluate(() => TRAITS_V) + ') cached on both records');
 check(await page.evaluate(() => P.organism === 'voicebody' && colourUI() !== 'mono'), 'v14 settings migrated (organism, colour)');
 const st = await page.evaluate(() => JSON.parse(localStorage.getItem('voice-poster:settings')));
 // 3. click everything visible: buttons, segments, driver switches, chips

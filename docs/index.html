@@ -49,7 +49,6 @@
   details.more > div { border-left: 2px solid var(--line); padding: 2px 0 6px 10px; margin-top: 4px; }
   .sub { color: var(--muted); margin: 6px 0 0; font-size: 12px; }
   .grp { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 0; }
-  .cand { color: #ffb36b; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
   #status { color: #ffb36b; min-height: 1.2em; font-size: 12px; margin-top: 6px; }
   .swatches { display: flex; gap: 6px; margin-top: 8px; }
   .swatches label { flex: 1; margin: 0; font-size: 11px; text-align: center; }
@@ -165,8 +164,6 @@
       <div class="seg" data-seg="marksUI"><button data-v="dots">Grain</button><button data-v="ipa">IPA</button><button data-v="ipawords">IPA + words</button><button data-v="none">None</button></div>
       <details class="more"><summary>More</summary><div>
         <div id="bodyOnly">
-          <label>Form <span class="cand">candidate — pick one</span></label>
-          <div class="seg" data-seg="form"><button data-v="cell">Cell</button><button data-v="pillows">Pillows</button><button data-v="star">Star</button></div>
           <label>Growth: share of each moment's grain on the growing front (the rest lands anywhere in the form) <span class="val"></span></label>
           <input type="range" data-p="front" min="0.3" max="1" step="0.05" value="0.5">
           <label>Clear centre <span class="val"></span></label>
@@ -341,8 +338,9 @@ Stockholm</textarea></div>
     <div id="recBadge"></div>
     <div id="empty"><div class="box">
       <h3>Record your voice</h3>
-      <p class="sub" style="font-size:14px">Read the passage below aloud, in your normal voice, for <b>20–30 seconds</b> — or drop a sound file anywhere here.
-        Anything under 15 s of voice is marked provisional.</p>
+      <p class="sub" style="font-size:14px">Read the <b>whole passage</b> below aloud at a calm, normal pace (about 40 s) — or drop a sound file anywhere here.
+        That gives about <b>20 s of voice</b> (the pauses and unvoiced sounds don't count), which every trait needs except Spread;
+        the counter while recording shows it — if it says <i>read on</i> at the end, start again from the top.</p>
       <div class="row"><button class="rec primary" id="btnRecEmpty">● Record</button><button id="btnUpload2">Upload a sound file…</button><button id="btnDemo2">Try the demo voice</button></div>
       <div class="script" id="scriptBox"></div>
     </div></div>
@@ -360,7 +358,7 @@ Stockholm</textarea></div>
 
 <script>
 /* =====================================================================
-   VOICE → POSTER  ·  v15 "voice"
+   VOICE → POSTER  ·  v15 "voice" (v15.1: pitch / size-neutral Point, Edge, Hue, Chroma; voiced-second thresholds; one form)
    ---------------------------------------------------------------------
    A voice becomes ONE body whose form is set by who is speaking (speaker traits, fixed absolute bounds) and whose
    grain records what was said, moment by moment. No seed, no Math.random in layout or grain: the same file always
@@ -369,30 +367,41 @@ Stockholm</textarea></div>
      audio → 16 kHz mono → analyse() (frames, pitch, spectrum) → leanTraits() (ΔF, F0, brightness, CPP, F0 IQR)
        → u ∈ 0..1 per driver (CONFIG bounds; a driver switched off = 0.5) → form + palette
        → grain: golden angle + 32-bit integer hash of the grain index; voiced time is the growth clock
-   Research and every number behind the defaults: research/voice-identity/ (README, measurements, ui-plan, v15/results.md)
+   Research and every number behind the defaults: research/voice-identity/ (README, measurements, ui-plan, v15/results.md,
+   v15/neutral.md)
    ===================================================================== */
 
 // ---------------------------------------------------------------- CONFIG: every bound and constant of the mapping
 const st100 = hz => 12 * Math.log2(hz / 100);                 // semitones re 100 Hz
 const CONFIG = {
-  // ---- speaker traits → u = clamp((x − a) / (b − a)). Bounds from the synthetic set (8 speakers × 3 takes, research/
-  //      voice-identity/measurements.md) until real recordings calibrate them (Compare ▸ More ▸ Export traits (CSV)).
-  //      `stable` = seconds of voice before the trait is trusted (measured "s to stable"); below it the readout bar is hatched.
+  // ---- speaker traits → u = clamp((x − a) / (b − a)). Bounds = mean ± 2 SD of the synthetic set (v15.1: 14 speakers ×
+  //      3 takes, research/voice-identity/v15/neutral.md). RE-FIT FROM THE REAL COHORT (Compare ▸ More ▸ Export traits
+  //      (CSV) has every raw value needed) before trusting them.
+  //      `stable` = seconds of VOICE (voiced frames, what the readout counts) before the trait is trusted: the shortest
+  //      voiced prefix whose 90th-percentile drift from the 60 s value is < 0.25 between-speaker SD. Below it the bar is hatched.
+  //      Size, Lift and Lightness keep F0 and ΔF on purpose (compressed below); Point, Edge, Hue and Chroma use measures
+  //      with the pitch and the tract size taken out, so a wall of posters does not sort by sex.
   TRAIT: {
-    dF:       { a: 1300, b: 875, unit: 'Hz', stable: 6 },      // formant dispersion: 1300 Hz ≈ 13.5 cm tract … 875 Hz ≈ 20 cm
-    f0st:     { a: st100(80), b: st100(300), unit: 'st', stable: 3 },   // F0 median 80 → 300 Hz
-    centBark: { a: 5.0, b: 7.8, unit: 'Bark', stable: 20 },  // brightness: centroid of the top 30 dB (synthetic ±2 SD)
-    cpp:      { a: 23.3, b: 14.1, unit: 'dB', stable: 15 },    // CPP: clear 23.3 dB → breathy 14.1 dB (synthetic ±2 SD)
-    f0iqr:    { a: 0.8, b: 4, unit: 'st', stable: 30 },         // F0 IQR (pitch range): weak trait (ICC ≈ 0.5)
+    dF:      { a: 1300, b: 875, unit: 'Hz', stable: 5 },       // formant dispersion: 1300 Hz ≈ 13.5 cm tract … 875 Hz ≈ 20 cm
+    f0st:    { a: st100(80), b: st100(300), unit: 'st', stable: 2 },   // F0 median 80 → 300 Hz
+    bright:  { a: -5.72, b: -3.47, unit: 'Bark', stable: 20 },  // brightness re the speaker's formants: Bark centroid of the top
+                                                               //   30 dB − mean Bark of F1–F3, mean over voiced frames (r with sex −0.17)
+    clarity: { a: 26.3, b: 15.9, unit: 'dB', stable: 6 },      // clarity: CPP (50 dB floor) re the F0 line below: clear → breathy (r with F0 0.00)
+    f0iqr:   { a: 0.8, b: 4, unit: 'st', stable: 30 },          // F0 IQR (pitch range): weak trait (ICC ≈ 0.5–0.8) — stays hatched
   },
+  // ---- clarity = CPP − f0Slope · (F0 st − f0Ref). CPP still leans on pitch (synthetic: −0.23 dB per semitone with a 50 dB
+  //      floor); the line takes that out. RE-FIT FROM THE REAL COHORT: least squares of cpp50_db on f0_st over the speakers'
+  //      means in the traits CSV → f0Slope, f0Ref = the mean F0 (st). floor: dB under the spectrum's peak (v15: 30).
+  CLARITY: { floor: 50, f0Slope: -0.232, f0Ref: 8.8 },
   // ---- shape (u = 0 → u = 1). Size and Lift are compressed so sex does not dominate (§2.2 of the v15 brief).
   SHAPE: {
     radius: [0.26, 0.34],        // Size ← ΔF: body radius, share of the poster width (× the Size art factor)
     aspect: [0.88, 1.14],        // Lift ← F0: height / width
     liftDy: 0.035,               // Lift ← F0: vertical shift of the centre (± share of the width; higher voice sits higher)
-    lobes: [3, 8],               // Point ← brightness: lobe count (continuous) …
+    lobes: [4, 6],               // Point ← brightness: lobe count (continuous; v15: 3–8, which flipped between takes: 4–6 keeps
+                                 //   the count steady and lets sharpness carry most of the trait: still ID 57 → 74 %) …
     sharp: [1, 8],               //   … and lobe sharpness (exponent): darker → few round lobes, brighter → more, sharper points
-    soft: [0.004, 0.074],        // Edge ← CPP: rim scatter (share of the width): clear → crisp, breathy → soft, dusty
+    soft: [0.004, 0.074],        // Edge ← clarity: rim scatter (share of the width): clear → crisp, breathy → soft, dusty
     depth: 0.32,                 // lobe depth (× Organic)
   },
   // ---- growth (hybrid): a faint full outline from frame 1; each moment's grain lands on the growing front (P.front)
@@ -413,17 +422,19 @@ const CONFIG = {
     vowelL: 0.05,                // Sound: front vowel (F2 high) → lightness +0.05, back −0.05 [0]
     loudC: 0.25,                 // Loudness: chroma × (1 ± 0.25) loud / soft [× 1]
   },
-  // ---- colour (OKLCH). Hue: a timbre index s = ⅔·brightness + ⅓·breathiness (no direct pitch or sex term) mapped once
-  //      along the wheel from 135° (green) through blue, violet, magenta, red, orange to 105° (yellow): 330° with no
-  //      wrap, so a small change in a trait never jumps across a seam. Measured on the synthetic set: within-speaker
-  //      median Δh 17°, between 88°, at most 2 of 8 speakers in any 30° band (research/voice-identity/v15/results.md).
-  HUE: { bright: [5.03, 7.80], breath: [23.29, 14.08], wBright: 2 / 3, s: [-0.04, 0.92], start: 135, span: 330 },
+  // ---- colour (OKLCH). Hue: a timbre index s = 0.4·z(brightness) + 0.6·z(breathiness) (z from the TRAIT bounds, unclipped;
+  //      both pitch- and size-neutral), u = Φ(s / sd) (normal CDF: the cohort spreads evenly along the path), mapped once
+  //      along the wheel from 135° (green) through blue, violet, magenta, red, orange to 105° (yellow): 330° with no wrap,
+  //      so a small change in a trait never jumps across a seam. Weight and sd chosen on the page's own traits
+  //      (research/voice-identity/v15/neutral.md): within-speaker median Δh ≤ 20°, between ≥ 70°, on both synthetic sets.
+  //      RE-FIT FROM THE REAL COHORT: sd = 0.85 × the SD of hue_s in the traits CSV.
+  HUE: { wBright: 0.4, sd: 0.76, start: 135, span: 330 },
   LIGHT: { L: [0.63, 0.745], step: 0.1, cusp: 0.4, paperLight: 0.88, paperDark: 0.62 },   // Lightness ← F0 (compressed)
-  CHROMA: [0.6, 1.0],            // Chroma ← CPP: share of the gamut maximum at that L and h (clear → full)
+  CHROMA: [0.6, 1.0],            // Chroma ← clarity: share of the gamut maximum at that L and h (clear → full)
   SPREAD: [22, 60],              // Spread ← F0 IQR: ± hue offset of the low / high colour (°)
   LETTER: 4.5,                   // WCAG contrast of a letter on its box
   // ---- recording
-  SHORT_S: 15,                   // under 15 s of voice the poster is provisional
+  SHORT_S: 20,                   // under 20 s of voice the poster is provisional (the slowest trait but Spread: brightness)
   LIVE_EVERY_MS: 1500,           // live mic: re-analyse the recording so far this often
   // ---- the reading script on the empty stage (replace freely)
   SCRIPT: {
@@ -435,11 +446,11 @@ const CONFIG = {
 const DRIVERS = [
   { id: 'size', grp: 'shape', name: 'Size', trait: 'dF', hint: 'Longer vocal tract → bigger body' },
   { id: 'lift', grp: 'shape', name: 'Lift', trait: 'f0st', hint: 'Higher voice → taller body that sits higher' },
-  { id: 'point', grp: 'shape', name: 'Point', trait: 'centBark', hint: 'Darker voice → few round lobes; brighter → more, sharper points' },
-  { id: 'edge', grp: 'shape', name: 'Edge', trait: 'cpp', inv: false, hint: 'Breathy voice → soft, dusty rim; clear → crisp' },
+  { id: 'point', grp: 'shape', name: 'Point', trait: 'bright', hint: 'Darker timbre (for the size of the voice) → few round lobes; brighter → more, sharper points' },
+  { id: 'edge', grp: 'shape', name: 'Edge', trait: 'clarity', inv: false, hint: 'Breathy voice → soft, dusty rim; clear → crisp (pitch taken out)' },
   { id: 'hue', grp: 'colour', name: 'Hue', trait: 'hue', hint: 'Darker, clearer timbre → green / blue; brighter, breathier → red / orange / yellow' },
   { id: 'light', grp: 'colour', name: 'Lightness', trait: 'f0st', hint: 'Higher voice → lighter colours' },
-  { id: 'chroma', grp: 'colour', name: 'Chroma', trait: 'cpp', inv: true, hint: 'Clearer voice → more saturated colours' },
+  { id: 'chroma', grp: 'colour', name: 'Chroma', trait: 'clarity', inv: true, hint: 'Clearer voice → more saturated colours (pitch taken out)' },
   { id: 'spread', grp: 'colour', name: 'Spread', trait: 'f0iqr', hint: 'Wider pitch range → the three colours lie further apart (weak trait)' },
   { id: 'loud', grp: 'moment', name: 'Loudness', hint: 'Louder moments → heavier grain and more saturated colour (off: every moment at the median)' },
   { id: 'melody', grp: 'moment', name: 'Melody', hint: 'Rising pitch → the growth front leans up, the lobes wind; pitch picks the colour third (off: flat at the median)' },
@@ -451,7 +462,7 @@ const DRIVER_IDS = DRIVERS.map(d => d.id), allDrivers = () => Object.fromEntries
 // ---------------------------------------------------------------- params (UI-bound; persisted merged into voice-poster:settings)
 const P = {
   lang: 'sv-SE', asrModel: 'base', asrAuto: false, autoplay: true, browserProc: false, layerAll: false,
-  organism: 'voicebody', form: 'cell', size: 1, organic: 1, density: 1, marks: 'dots', showMarks: true, wordMix: 0.06, wordAmt: 0.06,
+  organism: 'voicebody', size: 1, organic: 1, density: 1, marks: 'dots', showMarks: true, wordMix: 0.06, wordAmt: 0.06,
   front: CONFIG.GROWTH.front, centre: CONFIG.GROWTH.clearCentre, pitchAmp: 1, weight: 1, shadow: 1, softness: 1, rings: 1, dot: 1, depth: 0.6, rough: 1, dust: 0,
   chTune: 'voice', chF1: 60, chQ: 60, chSand: 45, chPlate: 'square', chMaterial: 'brass', chDrive: 'centre', chRes: 1, chGain: 6, chHops: 3, chHop: 1, chDrift: 1, chCreep: 1,
   chFall: true, chPowder: false, chEdge: true,
@@ -528,6 +539,8 @@ function levinson(r, p) {
     const t = a.slice(); for (let j = 1; j < i; j++) a[j] = t[j] + k * t[i - j]; a[i] = k; e *= 1 - k * k; if (e <= 0) break; }
   return a;
 }
+const TRAITS_V = 2;
+const bark = f => 26.81 * f / (1960 + f) - 0.53;                     // Traunmüller (1990)
 const qtl = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 const _ifft = makeFFT(WIN), _re = new Float64Array(WIN), _im = new Float64Array(WIN);
 const _pre = Float64Array.from({ length: WIN / 2 + 1 }, (_, k) => 1 + 0.97 * 0.97 - 2 * 0.97 * Math.cos(2 * Math.PI * k / WIN));   // |1 − 0.97 z⁻¹|²
@@ -556,24 +569,30 @@ function gateFrames(F) {
 }
 function leanTraits(F) {
   const t0 = performance.now(), N = F.N, HB = WIN / 2, BIN = SR / WIN, mag = F.mag, re = _re, im = _im, pre = _pre;
-  const g = gateFrames(F), f0s = [], dfs = [], alphas = [], cpps = [], cents = [];
-  for (let i = 0; i < N; i++) {
-    if (!g.voiced[i]) continue;
-    const o = i * HB; let eB = 0, eA = 0, eMax = 0;
-    for (let k = 1; k < HB; k++) { const p = mag[o + k] ** 2, f = k * BIN; if (f >= 50 && f < 1000) eB += p; else if (f >= 1000 && f <= 5000) eA += p; if (p > eMax) eMax = p; }
-    f0s.push(st100(F.hz[i]));
-    { let m0 = 0, m1 = 0; for (let k = 2; k < HB; k++) { const p = mag[o + k] ** 2; if (p >= eMax * 1e-3) { const m = mag[o + k]; m0 += m; m1 += m * k * BIN; } }
-      const fc = m0 > 0 ? m1 / m0 : 0; cents.push(26.81 * fc / (1960 + fc) - 0.53); }
-    alphas.push(10 * Math.log10((eA + 1e-12) / (eB + 1e-12)));
-    // CPP: real cepstrum of the dB spectrum (top 30 dB), peak in 2–16.7 ms above the regression line over 1–20 ms
-    const lo = 10 * Math.log10(eMax + 1e-20) - 30;
-    for (let k = 0; k <= HB; k++) { const d = Math.max(lo, 10 * Math.log10((mag[o + Math.min(k, HB - 1)] ** 2) + 1e-20)); re[k] = d; im[k] = 0; if (k > 0 && k < HB) { re[WIN - k] = d; im[WIN - k] = 0; } }
+  const g = gateFrames(F), f0s = [], dfs = [], alphas = [], cpps = [], cpp50s = [], cents = [], centHz = [], cfs = [], fms = [[], [], [], []];
+  // CPP: real cepstrum of the dB spectrum floored `fl` dB under its peak; cepstral peak in 2–16.7 ms above the regression
+  // line over 1–20 ms. v15 used a 30 dB floor, which hides the 2–5 kHz aspiration noise of a breathy voice (it sits more
+  // than 30 dB under the F1 peak) and leaves mostly pitch; v15.1 uses 50 dB (research/voice-identity/v15/neutral.md).
+  const cppAt = (o, top, fl) => {
+    for (let k = 0; k <= HB; k++) { const d = Math.max(top - fl, 10 * Math.log10((mag[o + Math.min(k, HB - 1)] ** 2) + 1e-20)); re[k] = d; im[k] = 0; if (k > 0 && k < HB) { re[WIN - k] = d; im[WIN - k] = 0; } }
     _ifft(re, im);
     const cdb = n => 20 * Math.log10(Math.abs(re[n] / WIN) + 1e-9);
     let sx = 0, sy = 0, sxx = 0, sxy = 0, c = 0; for (let n = 16; n <= 320; n++) { const y = cdb(n); sx += n; sy += y; sxx += n * n; sxy += n * y; c++; }
     const sl = (c * sxy - sx * sy) / (c * sxx - sx * sx), ic = (sy - sl * sx) / c;
     let best = -1e9, bn = 32; for (let n = 32; n <= 267; n++) { const y = cdb(n); if (y > best) { best = y; bn = n; } }
-    cpps.push(best - (sl * bn + ic));
+    return best - (sl * bn + ic);
+  };
+  for (let i = 0; i < N; i++) {
+    if (!g.voiced[i]) continue;
+    const o = i * HB; let eB = 0, eA = 0, eMax = 0;
+    for (let k = 1; k < HB; k++) { const p = mag[o + k] ** 2, f = k * BIN; if (f >= 50 && f < 1000) eB += p; else if (f >= 1000 && f <= 5000) eA += p; if (p > eMax) eMax = p; }
+    f0s.push(st100(F.hz[i]));
+    let fc = 0;
+    { let m0 = 0, m1 = 0; for (let k = 2; k < HB; k++) { const p = mag[o + k] ** 2; if (p >= eMax * 1e-3) { const m = mag[o + k]; m0 += m; m1 += m * k * BIN; } }
+      fc = m0 > 0 ? m1 / m0 : 0; cents.push(bark(fc)); centHz.push(fc); }
+    alphas.push(10 * Math.log10((eA + 1e-12) / (eB + 1e-12)));
+    const top = 10 * Math.log10(eMax + 1e-20);
+    cpps.push(cppAt(o, top, 30)); cpp50s.push(cppAt(o, top, CONFIG.CLARITY.floor));
     // LPC (order 16) → formants F1…F4 → dispersion (F4 − F1) / 3
     for (let k = 0; k <= HB; k++) { const p = (mag[o + Math.min(k, HB - 1)] ** 2) * pre[k]; re[k] = p; im[k] = 0; if (k > 0 && k < HB) { re[WIN - k] = p; im[WIN - k] = 0; } }
     _ifft(re, im);
@@ -584,16 +603,22 @@ function leanTraits(F) {
       const f = Math.atan2(zi[j], zr[j]) * SR / (2 * Math.PI), bw = -Math.log(m) * SR / Math.PI; if (f > 200 && f < 5000 && bw < 500) fm.push(f); }
     fm.sort((x, y) => x - y);
     if (fm.length >= 4) dfs.push((fm[3] - fm[0]) / 3);
+    for (let j = 0; j < 4 && j < fm.length; j++) fms[j].push(fm[j]);
+    // brightness re the speaker's own formant scale: Bark centroid − mean Bark of F1–F3 (a longer tract lowers both)
+    if (fm.length >= 3) cfs.push(bark(fc) - (bark(fm[0]) + bark(fm[1]) + bark(fm[2])) / 3);
   }
-  const out = { v: 1, f0st: qtl(f0s, 0.5), f0iqr: qtl(f0s, 0.75) - qtl(f0s, 0.25), dF: qtl(dfs, 0.5), alpha: alphas.reduce((x, y) => x + y, 0) / Math.max(1, alphas.length),
-    cpp: qtl(cpps, 0.5), centBark: cents.reduce((x, y) => x + y, 0) / Math.max(1, cents.length), nucRate: g.speech ? g.nuc.length / (g.speech / FPS) : NaN,
-    voicedSec: f0s.length / FPS };
+  const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  const out = { v: TRAITS_V, f0st: qtl(f0s, 0.5), f0iqr: qtl(f0s, 0.75) - qtl(f0s, 0.25), dF: qtl(dfs, 0.5), alpha: mean(alphas),
+    cpp: qtl(cpps, 0.5), centBark: mean(cents), nucRate: g.speech ? g.nuc.length / (g.speech / FPS) : NaN,
+    voicedSec: f0s.length / FPS,
+    cpp50: qtl(cpp50s, 0.5), centFmtMean: cfs.length ? mean(cfs) : NaN, centHz: mean(centHz),
+    F1m: qtl(fms[0], 0.5), F2m: qtl(fms[1], 0.5), F3m: qtl(fms[2], 0.5), F4m: qtl(fms[3], 0.5) };
   for (const k in out) if (typeof out[k] === 'number' && !isFinite(out[k])) out[k] = null;   // JSON-safe (IndexedDB keeps NaN, CSV doesn't)
   out.ms = Math.round(performance.now() - t0);
   return out;
 }
-// the voice's traits: cached on the record (added optional field traits: {v: 1, …}), recomputed when missing or outdated
-const TRAITS_V = 1;
+// the voice's traits: cached on the record (added optional field traits: {v, …}), recomputed when missing or outdated
+// (v 2 = v15.1: + cpp50, centFmtMean, centHz, F1m…F4m)
 function traitsOf(v) {
   if (!v) return null;
   if (v.live || (v.traits && v.traits.v === TRAITS_V)) return v.traits;
@@ -603,19 +628,27 @@ function traitsOf(v) {
 }
 // ---- u (0..1) per driver, before and after the switches; w = how far the trait is trusted (provisional below 1)
 const Uc = (x, a, b) => x == null || !isFinite(x) ? 0.5 : clamp((x - a) / (b - a), 0, 1);
-const traitU = (T, key) => { const c = CONFIG.TRAIT[key]; return Uc(T[key], c.a, c.b); };
-function hueIndex(T) {                         // ⅔ brightness + ⅓ breathiness → 0..1 along the hue path
-  const H = CONFIG.HUE, s = H.wBright * Uc(T.centBark, H.bright[0], H.bright[1]) + (1 - H.wBright) * Uc(T.cpp, H.breath[0], H.breath[1]);
-  return Uc(s, H.s[0], H.s[1]);
+// the measure behind each trait key: clarity is CPP (50 dB floor) re the F0 line, brightness the centroid re the formants
+const clarityOf = T => T.cpp50 == null || T.f0st == null ? null : T.cpp50 - CONFIG.CLARITY.f0Slope * (T.f0st - CONFIG.CLARITY.f0Ref);
+const traitVal = (T, key) => key === 'clarity' ? clarityOf(T) : key === 'bright' ? T.centFmtMean : T[key];
+const traitU = (T, key) => { const c = CONFIG.TRAIT[key]; return Uc(traitVal(T, key), c.a, c.b); };
+// normal CDF (erf after Abramowitz & Stegun 7.1.26, |error| < 1.5e-7)
+const Phi = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2);
+  return 0.5 * (1 + Math.sign(x) * y); };
+// hue index before the CDF: wBright·z(brightness) + (1 − wBright)·z(breathiness), z = 4·(u − ½) with u unclipped (the bounds are ± 2 SD)
+function hueS(T) {
+  const z = key => { const c = CONFIG.TRAIT[key], x = traitVal(T, key); return x == null || !isFinite(x) ? 0 : 4 * ((x - c.a) / (c.b - c.a) - 0.5); };
+  return CONFIG.HUE.wBright * z('bright') + (1 - CONFIG.HUE.wBright) * z('clarity');
 }
+const hueIndex = T => Phi(hueS(T) / CONFIG.HUE.sd);   // 0..1 along the hue path
 function rawU(T) {
   if (!T) return null;
-  return { size: traitU(T, 'dF'), lift: traitU(T, 'f0st'), point: traitU(T, 'centBark'), edge: traitU(T, 'cpp'),
-    hue: hueIndex(T), light: traitU(T, 'f0st'), chroma: 1 - traitU(T, 'cpp'), spread: traitU(T, 'f0iqr') };
+  return { size: traitU(T, 'dF'), lift: traitU(T, 'f0st'), point: traitU(T, 'bright'), edge: traitU(T, 'clarity'),
+    hue: hueIndex(T), light: traitU(T, 'f0st'), chroma: 1 - traitU(T, 'clarity'), spread: traitU(T, 'f0iqr') };
 }
 // seconds of voice before each driver is trusted (the slowest of its measures)
-const STABLE = { size: CONFIG.TRAIT.dF.stable, lift: CONFIG.TRAIT.f0st.stable, point: CONFIG.TRAIT.centBark.stable, edge: CONFIG.TRAIT.cpp.stable,
-  hue: Math.max(CONFIG.TRAIT.centBark.stable, CONFIG.TRAIT.cpp.stable), light: CONFIG.TRAIT.f0st.stable, chroma: CONFIG.TRAIT.cpp.stable, spread: CONFIG.TRAIT.f0iqr.stable };
+const STABLE = { size: CONFIG.TRAIT.dF.stable, lift: CONFIG.TRAIT.f0st.stable, point: CONFIG.TRAIT.bright.stable, edge: CONFIG.TRAIT.clarity.stable,
+  hue: Math.max(CONFIG.TRAIT.bright.stable, CONFIG.TRAIT.clarity.stable), light: CONFIG.TRAIT.f0st.stable, chroma: CONFIG.TRAIT.clarity.stable, spread: CONFIG.TRAIT.f0iqr.stable };
 const trustOf = (T, k) => clamp((T && T.voicedSec || 0) / STABLE[k], 0, 1);
 // u used for drawing: switched-off drivers → 0.5; live recording → blended in from 0.5 by w = min(1, t / stable)
 function uOf(v, drivers = P.drivers) {
@@ -936,16 +969,13 @@ function formOf(u) {
 }
 // lobe profile with a continuous lobe count: blend of floor(k) and ceil(k); exponent p sharpens the tips
 const lobe = (th, k, p) => { const k0 = Math.floor(k), f = k - k0, g = kk => ((1 + Math.cos(kk * th)) / 2) ** p; return (1 - f) * g(k0) + f * g(k0 + 1); };
-// grain shading shared by Cell and Star: light from the upper left; sparse where lit, dense toward the rim and on the
+// grain shading of the Cell: light from the upper left; sparse where lit, dense toward the rim and on the
 // shadow side (the dark crescent of Forms / Bodies). q = radial position 0..1, rho = depth inside the ring, th = angle.
 function shade(q, th, rho) {
   const lit = 0.5 + 0.5 * Math.cos(th - 1.25 * Math.PI);
   return Math.min(1, 0.04 + 0.55 * q ** 6 + 0.75 * P.shadow * (1 - lit) ** 2 * q ** 2 + 0.15 * rho ** 4);
 }
 
-// --- Voice body, form "STAR" (the research prototype, tools/proto-organism.js, with the v15 mapping): deep lobes from a
-// clear centre; the lobes wind with the melody and the front leans with the pitch.
-function simStar(F, S, M, budget, dots) { bodyGrain(F, S, M, budget, dots, { depth: S.depth, folds: 0, bands: false }); }
 // --- Voice body, form "CELL" (Colonies at Growth 2.5 / Chaos 2: one cell, folded rings, clear centre; crescent shading of
 // Bodies / Forms): shallow lobes, rings whose edge is folded by a slowly changing noise (Organic) so successive rings cross
 // and fold; every phrase ends in a denser band line — phrases become growth bands.
@@ -992,48 +1022,6 @@ function bodyGrain(F, S, M, budget, dots, opt) {
     pushDot(dots, cx + Math.cos(th) * r, cy + Math.sin(th) * r * S.aspect, dot * 0.8, 1e-4, 0.3);
   }
 }
-// --- Voice body, form "PILLOWS" (Forms): soft superellipsoid bodies, 3D-lit stipple with crescent shadows. The layout is
-// set by the traits only: Point = how many bodies (3 round … 7 pinched) and how pinched their outline is; they sit on a
-// golden-angle spiral inside the Size radius, squashed by Lift. Body j grows during its share of the voiced time.
-function simPillows(F, S, M, budget, dots) {
-  const N = F.N, u = S.u, nb = Math.round(3 + 4 * u.point), e2 = 0.75 + 1.15 * u.point, tot = M.tot;
-  const ROWS = 40, COLS = 96, PW = COLS + 1, spow = (c, e) => Math.sign(c) * Math.abs(c) ** e, meshes = [];
-  const tOfU = x => M.atU(clamp(x, 0, 1)) / N + 0.5 / N;
-  for (let j = 0; j < nb; j++) {
-    const ang = -Math.PI / 2 + j * GOLD, dist = S.R * 0.62 * Math.sqrt((j + 0.3) / nb);
-    const Rb = S.R * (0.6 - 0.2 * j / nb) * (3 / nb) ** 0.4, th = Rb * (0.42 + 0.18 * P.organic), ky = S.aspect;
-    const bx = Math.cos(ang) * dist, by = Math.sin(ang) * dist * S.aspect;
-    // the body's own time span on the voiced clock; its mean pitch tilts it (Melody)
-    const ua = j / nb, ub = (j + 1) / nb, fa = M.atU(ua), fb = Math.max(fa + 1, M.atU(ub));
-    let pm = 0, pc = 0; for (let i = fa; i < fb; i++) if (!F.silent[i]) { pm += M.lean(i); pc++; } pm = pc ? pm / pc : 0;
-    const tl = (32 + 14 * Math.sin(j * 2.1)) * Math.PI / 180, be = (225 + 40 * Math.sin(j * 1.3) - 25 * pm) * Math.PI / 180, psi = j * GOLD;
-    const cps = Math.cos(psi), sps = Math.sin(psi), ct = Math.cos(tl), stl = Math.sin(tl), cb = Math.cos(be), sb = Math.sin(be);
-    const wob = 0.06 * P.organic, X = new Float32Array(ROWS * PW), Y = new Float32Array(ROWS * PW), Z = new Float32Array(ROWS * PW), T = new Float32Array(ROWS);
-    const CX = new Float32Array(ROWS).fill(bx), CY = new Float32Array(ROWS).fill(by), CZ = new Float32Array(ROWS), RW = new Float32Array(ROWS), RD = new Float32Array(ROWS);
-    for (let r = 0; r < ROWS; r++) {
-      const v = Math.PI / 2 - Math.PI * r / (ROWS - 1), cv = spow(Math.cos(v), 0.8), sv = spow(Math.sin(v), 0.8), ur = ua + (ub - ua) * r / (ROWS - 1);
-      const fi = M.atU(ur); T[r] = tOfU(ur); RW[r] = 1 + (M.W[fi] - 1) * P.weight;
-      for (let c = 0; c <= COLS; c++) {
-        const a = c / COLS * TAU, m = 1 + wob * Math.cos(2 * a + j) + wob * 0.6 * Math.cos(3 * a + 2 * j);
-        const x = Rb * cv * spow(Math.cos(a), e2) * m, y = Rb * ky * cv * spow(Math.sin(a), e2) * m, z = th * sv;
-        const x1 = x * cps - y * sps, y1 = x * sps + y * cps, x2 = x1 * ct + z * stl, z2 = -x1 * stl + z * ct, x3 = x2 * cb - y1 * sb, y3 = x2 * sb + y1 * cb;
-        const o = r * PW + c; X[o] = bx + x3; Y[o] = by + y3; Z[o] = z2 - j * 0.02;
-      }
-    }
-    // Rhythm: rows where a syllable nucleus lands are darker (faint rings on the surface)
-    if (P.rings > 0) for (const i of M.nuc) { const uc = M.clk[i] / tot; if (uc < ua || uc >= ub) continue; RD[Math.min(ROWS - 1, Math.round((uc - ua) / (ub - ua) * (ROWS - 1)))] = 0.3 * P.rings; }
-    meshes.push({ rows: ROWS, cols: COLS, X, Y, Z, T, CX, CY, CZ, RW, RD });
-  }
-  const front = P.front;
-  render3D(F, hashStream(3), meshes, budget, dots, { persp: 4, light: 0.85, ao: 1.2 * P.shadow, floor: 0.1, gamma: 1.5, soft: S.soft / 0.004 * 0.5,
-    place: { ox: 0.5, oy: AR / 2 - S.lift },
-    retime: (t, g) => hu(g, 1) < front ? t : tOfU(hu(g, 2)) });
-  // the faint outline from the first frame: the silhouette's rim, sampled from the meshes' outer columns
-  const rimN = Math.round(budget * CONFIG.GROWTH.outlineShare);
-  for (let k = 0; k < rimN; k++) { const m = meshes[k % meshes.length], r = Math.floor(hu(k, 3) * m.rows), c = Math.floor(hu(k, 4) * m.cols), o = r * (m.cols + 1) + c;
-    if (Math.abs(r - (m.rows - 1) / 2) > m.rows * 0.12) continue;
-    pushDot(dots, m.SX[o], m.SY[o], 0.0009 * P.dot, 1e-4, 0.3); }
-}
 
 // ================================================================ RENDERING
 const curVoice = () => state.live || state.voices[state.current] || null;
@@ -1049,7 +1037,7 @@ function tone(v) {
   const T = v && traitsOf(v), t = P.tone === 'auto' ? (T && T.f0st != null && T.f0st < st100(165) ? 'dark' : 'light') : P.tone; return TONES[t] || TONES.light; }
 
 // one poster's dots for the active voices (cached per voice + settings + shape switches; a few kept for the Compare view)
-const SIM_KEYS = ['layerAll', 'organism', 'form', 'size', 'organic', 'density', 'front', 'centre', 'pitchAmp', 'weight', 'shadow', 'softness', 'rings', 'dot', 'depth',
+const SIM_KEYS = ['layerAll', 'organism', 'size', 'organic', 'density', 'front', 'centre', 'pitchAmp', 'weight', 'shadow', 'softness', 'rings', 'dot', 'depth',
   'rough', 'dust', 'chTune', 'chF1', 'chQ', 'chPlate', 'chMaterial', 'chDrive', 'chRes', 'chGain', 'chHops', 'chHop', 'chDrift', 'chCreep', 'chFall', 'chPowder', 'chEdge'];
 const SHAPE_DRIVERS = ['size', 'lift', 'point', 'edge', 'loud', 'melody', 'rhythm'];
 let simCache = { key: '', dots: null };
@@ -1059,7 +1047,7 @@ function simVoice(v, budget, dots) {
   const F = v.feat, u = uOf(v), S = formOf(u); S.u = u;
   if (P.organism === 'chladni') return simChladni(F, u, budget, dots);
   const M = momentsOf(F);
-  (({ cell: simCell, pillows: simPillows, star: simStar })[P.form] || simCell)(F, S, M, budget, dots);
+  simCell(F, S, M, budget, dots);
 }
 function getDots() {
   const list = activeVoices(), key = simKey(list);
@@ -1150,130 +1138,6 @@ function frameColour(v) {
 }
 const thirdOf = (p, h) => clamp(Math.floor((p + (h - 0.5) * 2 * P.threeDither * CONFIG.MOMENT.thirdSt) / CONFIG.MOMENT.thirdSt + 1.5), 0, 2);
 function markColour(v, fi, h) { const fc = frameColour(v); return paletteOf(v).nud(thirdOf(fc.pst[fi], h), fc.fq[fi], fc.lq[fi]); }
-// ================================================================ 3D STIPPLE RENDERER (Voice body, form Pillows)
-// meshes: [{ rows, cols, X, Y, Z: Float32Array(rows·(cols+1)) in camera space (x right, y down, z toward the
-//   viewer; the last column repeats the first), T: Float32Array(rows) time 0..1 of each row,
-//   CX, CY, CZ: Float32Array(rows) a point inside the surface for each row (orients the normals) }]
-//   optional RW (row weight: more points, Loudness), RD (row darkening: syllable rings, Rhythm)
-// opt: { persp: camera distance (0 = orthographic), light: contrast 0..1, ao: crevice shadow, place: {ox, oy} (absolute
-//   size: no fit to the sheet) or margin + growth (fit), retime(t, g): the time a point appears (hybrid growth) }
-// rng: a hash stream (no seed)
-// 1. normals  2. perspective + fit to the sheet  3. depth buffer (+ blur → crevice shadow)  4. stipple: per surface
-// cell, light and crevice shadow set how many points it keeps (dense in shadow, sparse in light); a point is
-// kept only if nothing nearer covers it.
-function render3D(F, rng, meshes, budget, dots, opt) {
-  // 1. normals (pointing out of the surface)
-  for (const m of meshes) {
-    const { rows, cols, X, Y, Z, CX, CY, CZ } = m, PW = cols + 1, NV = rows * PW;
-    const NX = m.NX = new Float32Array(NV), NY = m.NY = new Float32Array(NV), NZ = m.NZ = new Float32Array(NV);
-    for (let i = 0; i < rows; i++) for (let j = 0; j <= cols; j++) {
-      const v = i * PW + j, ia = Math.max(0, i - 1) * PW, ib = Math.min(rows - 1, i + 1) * PW;
-      const ja = j === 0 ? cols - 1 : j - 1, jb = j === cols ? 1 : j + 1, r = i * PW;
-      const ax = X[ib + j] - X[ia + j], ay = Y[ib + j] - Y[ia + j], az = Z[ib + j] - Z[ia + j];
-      const bx = X[r + jb] - X[r + ja], by = Y[r + jb] - Y[r + ja], bz = Z[r + jb] - Z[r + ja];
-      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-      const l = Math.hypot(nx, ny, nz); if (!l) continue; nx /= l; ny /= l; nz /= l;
-      if (nx * (X[v] - CX[i]) + ny * (Y[v] - CY[i]) + nz * (Z[v] - CZ[i]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
-      NX[v] = nx; NY[v] = ny; NZ[v] = nz;
-    }
-    // rows that collapse to a point (the poles of a closed body) have no normal: average the neighbouring row's
-    for (const [i, nb] of [[0, 1], [rows - 1, rows - 2]]) {
-      let sx = 0, sy = 0, sz = 0, z = true;
-      for (let j = 0; j <= cols; j++) { const v = i * PW + j; if (NX[v] || NY[v] || NZ[v]) z = false; }
-      if (!z || rows < 2) continue;
-      for (let j = 0; j < cols; j++) { const v = nb * PW + j; sx += NX[v]; sy += NY[v]; sz += NZ[v]; }
-      const l = Math.hypot(sx, sy, sz) || 1;
-      for (let j = 0; j <= cols; j++) { const v = i * PW + j; NX[v] = sx / l; NY[v] = sy / l; NZ[v] = sz / l; }
-    }
-  }
-  // 2. perspective (camera at z = persp, looking down −z), then fit into the sheet (Growth > 1 lets it bleed)
-  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const m of meshes) {
-    const n = m.X.length, SX = m.SX = new Float32Array(n), SY = m.SY = new Float32Array(n), SZ = m.SZ = new Float32Array(n);
-    for (let v = 0; v < n; v++) {
-      const k = opt.persp > 0 ? opt.persp / Math.max(opt.persp * 0.05, opt.persp - m.Z[v]) : 1;
-      SX[v] = m.X[v] * k; SY[v] = m.Y[v] * k; SZ[v] = m.Z[v] * k;
-      if (SX[v] < x0) x0 = SX[v]; if (SX[v] > x1) x1 = SX[v]; if (SY[v] < y0) y0 = SY[v]; if (SY[v] > y1) y1 = SY[v];
-    }
-  }
-  let sc = 1, ox, oy;
-  if (opt.place) { ox = opt.place.ox; oy = opt.place.oy; }
-  else { const M = opt.margin; sc = Math.min((1 - 2 * M) / (x1 - x0 || 1), (AR - 2 * M) / (y1 - y0 || 1)) * opt.growth;
-    ox = 0.5 - (x0 + x1) / 2 * sc; oy = AR / 2 - (y0 + y1) / 2 * sc; }
-  for (const m of meshes) for (let v = 0; v < m.SX.length; v++) { m.SX[v] = ox + m.SX[v] * sc; m.SY[v] = oy + m.SY[v] * sc; m.SZ[v] *= sc; }
-  // 3. depth buffer (nearest surface wins) + its blur for the crevice shadow
-  const ZW = 500, ZH = Math.round(ZW * AR), zb = new Float32Array(ZW * ZH).fill(-1e9);
-  for (const m of meshes) {
-    const { SX: X, SY: Y, SZ: Z, rows, cols } = m, PW = cols + 1;
-    const tri = (a, b, c) => {
-      const ax = X[a] * ZW, ay = Y[a] / AR * ZH, bx = X[b] * ZW, by = Y[b] / AR * ZH, cx = X[c] * ZW, cy = Y[c] / AR * ZH;
-      const ar = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); if (Math.abs(ar) < 1e-9) return;
-      const gx0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), gx1 = Math.min(ZW - 1, Math.ceil(Math.max(ax, bx, cx)));
-      const gy0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), gy1 = Math.min(ZH - 1, Math.ceil(Math.max(ay, by, cy)));
-      for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
-        const px = gx + 0.5, py = gy + 0.5;
-        const w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / ar, w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / ar, w2 = 1 - w0 - w1;
-        if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-        const z = w0 * Z[a] + w1 * Z[b] + w2 * Z[c], q = gy * ZW + gx; if (z > zb[q]) zb[q] = z;
-      }
-    };
-    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < cols; j++) { const v = i * PW + j; tri(v, v + PW, v + 1); tri(v + 1, v + PW, v + PW + 1); }
-  }
-  let zMin = 1e9; for (let q = 0; q < zb.length; q++) if (zb[q] > -1e8 && zb[q] < zMin) zMin = zb[q];
-  let zbl = Float32Array.from(zb, z => z > -1e8 ? z : zMin);
-  for (let pass = 0; pass < 2; pass++) {                                // two box passes ≈ gaussian, radius 8 px
-    const r = 8, tmp = new Float32Array(zbl.length), out = new Float32Array(zbl.length);
-    for (let y = 0; y < ZH; y++) { let s = 0, n = 0; const o = y * ZW;
-      for (let x = -r; x < ZW + r; x++) { if (x + r < ZW) { s += zbl[o + x + r]; n++; } if (x - r - 1 >= 0) { s -= zbl[o + x - r - 1]; n--; } if (x >= 0 && x < ZW) tmp[o + x] = s / n; } }
-    for (let x = 0; x < ZW; x++) { let s = 0, n = 0;
-      for (let y = -r; y < ZH + r; y++) { if (y + r < ZH) { s += tmp[(y + r) * ZW + x]; n++; } if (y - r - 1 >= 0) { s -= tmp[(y - r - 1) * ZW + x]; n--; } if (y >= 0 && y < ZH) out[y * ZW + x] = s / n; } }
-    zbl = out;
-  }
-  // 4. stipple
-  let lx = -0.5, ly = -0.6, lz = 0.62; { const l = Math.hypot(lx, ly, lz); lx /= l; ly /= l; lz /= l; }   // light: upper left, in front
-  const Lc = opt.light, eps = 0.006, aoS = 0.025, flat = smooth(F.flat, 5);
-  const base = opt.floor ?? 0.03, gam = opt.gamma ?? 2, soft = (opt.soft || 0) * 0.004;   // stipple: kept = base + (1 − base)·dark^gam
-  const cellArea = (m, v) => { const w = v + m.cols + 1, e = v + 1, X = m.SX, Y = m.SY, Z = m.SZ;
-    const ax = X[w] - X[v], ay = Y[w] - Y[v], az = Z[w] - Z[v], bx = X[e] - X[v], by = Y[e] - Y[v], bz = Z[e] - Z[v];
-    return Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx); };
-  let area = 0;
-  for (const m of meshes) for (let i = 0; i < m.rows - 1; i++) for (let j = 0; j < m.cols; j++) area += cellArea(m, i * (m.cols + 1) + j);
-  const dens = budget * 4.5 / (area || 1);                             // candidate points per unit of surface
-  let g = 0;
-  for (const m of meshes) {
-    const { SX: X, SY: Y, SZ: Z, NX, NY, NZ, T, RW, RD, rows, cols } = m, PW = cols + 1;
-    for (let i = 0; i < rows - 1; i++) {
-      const t0 = T[i], t1 = T[i + 1], jit = flat[Math.min(F.N - 1, Math.floor(t0 * F.N))] * P.rough * 0.003;
-      for (let j = 0; j < cols; j++) {
-        const v00 = i * PW + j, v10 = v00 + PW, v01 = v00 + 1, v11 = v10 + 1;
-        let nx = NX[v00] + NX[v10] + NX[v01] + NX[v11], ny = NY[v00] + NY[v10] + NY[v01] + NY[v11], nz = NZ[v00] + NZ[v10] + NZ[v01] + NZ[v11];
-        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-        let inner = false; if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; inner = true; }   // seeing an inside: in shadow
-        const lam = Math.max(0, nx * lx + ny * ly + nz * lz) * (inner ? 0.45 : 1);
-        // crevice shadow at the 4 corners (interpolated per point below → smooth, no cell blocks)
-        const aoAt = v => { const gx = clamp(Math.floor(X[v] * ZW), 0, ZW - 1), gy = clamp(Math.floor(Y[v] / AR * ZH), 0, ZH - 1);
-          return clamp((zbl[gy * ZW + gx] - Z[v]) / aoS, 0, 1) * opt.ao; };
-        const a00 = aoAt(v00), a10 = aoAt(v10), a01 = aoAt(v01), a11 = aoAt(v11), aMax = Math.max(a00, a10, a01, a11);
-        const dark0 = Math.min(1, (1 - Lc) * 0.5 + Lc * (1 - lam) + (RD ? RD[i] : 0)), acc = d => base + (1 - base) * d ** gam;
-        const accMax = acc(1 - (1 - dark0) * Math.max(0, 1 - aMax));
-        const c = cellArea(m, v00) * dens * accMax * (RW ? RW[i] : 1); let k = Math.floor(c) + (rng() < c % 1 ? 1 : 0);
-        while (k-- > 0) {
-          const fu = rng(), fv = rng(), w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
-          const dark = 1 - (1 - dark0) * Math.max(0, 1 - (a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11));
-          if (accMax > 0 && rng() * accMax > acc(dark)) continue;
-          const grey = 0.35 + 0.65 * dark;
-          const x = X[v00] * w00 + X[v10] * w10 + X[v01] * w01 + X[v11] * w11, y = Y[v00] * w00 + Y[v10] * w10 + Y[v01] * w01 + Y[v11] * w11;
-          const gx = Math.floor(x * ZW), gy = Math.floor(y / AR * ZH); if (gx < 0 || gy < 0 || gx >= ZW || gy >= ZH) continue;
-          const z = Z[v00] * w00 + Z[v10] * w10 + Z[v01] * w01 + Z[v11] * w11;
-          if (z < zb[gy * ZW + gx] - eps) continue;                          // hidden behind a nearer part
-          const sj = soft ? (rng() + rng() + rng() - 1.5) * soft : 0, sk = soft ? (rng() + rng() + rng() - 1.5) * soft : 0;
-          pushDot(dots, x + (rng() - 0.5) * jit + sj, y + (rng() - 0.5) * jit + sk, 0.0011 * P.dot * (0.5 + rng()), opt.retime ? opt.retime(t0 + fu * (t1 - t0), g++) : t0 + fu * (t1 - t0), grey);
-        }
-      }
-    }
-  }
-}
-
 // --- Organism 7: CHLADNI — sand on a vibrating plate, as in Ernst Chladni's experiments (1787).
 // Physics, not the usual cos·cos shortcut:
 //  · Plate: thin plate with FREE edges (Kirchhoff plate theory). Its vibration modes are found with the Rayleigh–Ritz
@@ -1924,7 +1788,7 @@ function drawType(ctx, W, H, col, v) {
       const T = traitsOf(v), n = (x, k = 0) => x == null ? '–' : x.toFixed(k);
       const name = P.layerAll ? `${state.voices.length} voices` : (v.name || '');
       const data = P.layerAll || !T ? '' :
-        `${n(T.f0st == null ? null : 100 * 2 ** (T.f0st / 12))} Hz   ΔF ${n(T.dF)} Hz   ${n(T.centBark, 1)} Bark   CPP ${n(T.cpp, 1)} dB   ${n(T.voicedSec, 1)} s voice`;
+        `${n(T.f0st == null ? null : 100 * 2 ** (T.f0st / 12))} Hz   ΔF ${n(T.dF)} Hz   bright ${n(T.centFmtMean, 2)}   clarity ${n(clarityOf(T), 1)} dB   ${n(T.voicedSec, 1)} s voice`;
       knock(name, mx, H * 0.96, ds * 0.4);
       ctx.textAlign = 'right'; knock(data, W - mx, H * 0.96, ds * 0.4);
       if (colourUI() !== 'mono' && P.colorKey && !P.layerAll) {           // colour key: ■ ■ ■ low → high pitch
@@ -2456,7 +2320,7 @@ function wavBlob(buf) {
 }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 function fileBase() { const v = state.voices[state.current];
-  return `poster_${(v && v.name || 'voice').replace(/\W+/g, '-')}_${P.organism === 'chladni' ? 'chladni' : P.form}`; }
+  return `poster_${(v && v.name || 'voice').replace(/\W+/g, '-')}_${P.organism === 'chladni' ? 'chladni' : 'cell'}`; }
 
 function exportPNG() {
   if (!state.voices.length) return;
@@ -2630,7 +2494,8 @@ async function toggleRecord() {
     busy = false; };
   const badge = $('recBadge'), t0 = Date.now();
   const timer = setInterval(() => { const s = (Date.now() - t0) / 1000, T = state.live && state.live.traits;
-    badge.textContent = `● REC ${s.toFixed(0)} s · voice ${T ? T.voicedSec.toFixed(1) : '0.0'} s ${s < 20 ? '· read on (20–30 s)' : s > 30 ? '· enough' : ''}`; }, 250);
+    const vs = T ? T.voicedSec : 0;   // counted in seconds of voice (what the traits need), not clip time
+    badge.textContent = `● REC ${s.toFixed(0)} s · voice ${vs.toFixed(1)} of ${CONFIG.SHORT_S} s ${vs < CONFIG.SHORT_S ? '· read on' : '· enough'}`; }, 250);
   const liveTimer = setInterval(liveTick, CONFIG.LIVE_EVERY_MS);
   badge.style.display = 'block'; btns.forEach(b => { b.classList.add('on'); b.textContent = '■ Stop'; });
   setLocked(true);
@@ -2680,11 +2545,11 @@ const fmtTrait = (d, T) => {
   switch (d.id) {
     case 'size': return `ΔF ${n(T.dF)} Hz · tract ≈ ${T.dF ? n(35000 / (2 * T.dF), 1) : '–'} cm`;
     case 'lift': return `pitch ${n(hz)} Hz`;
-    case 'point': return `brightness ${n(T.centBark, 2)} Bark`;
-    case 'edge': return `CPP ${n(T.cpp, 1)} dB · ${T.cpp == null ? '' : T.cpp < 17 ? 'breathy' : T.cpp > 21 ? 'clear' : 'medium'}`;
+    case 'point': return `brightness ${n(T.centFmtMean, 2)} Bark re formants`;
+    case 'edge': { const c = clarityOf(T), u = traitU(T, 'clarity'); return `clarity ${n(c, 1)} dB · ${c == null ? '' : u > 0.67 ? 'breathy' : u < 0.33 ? 'clear' : 'medium'}`; }
     case 'hue': return P.hueMode === 'theme' ? `theme ${Math.round(P.themeHue)}°` : `h ${Math.round(voiceHue(hueIndex(T)))}° ← brightness + breath`;
     case 'light': return `pitch ${n(hz)} Hz`;
-    case 'chroma': return `CPP ${n(T.cpp, 1)} dB`;
+    case 'chroma': return `clarity ${n(clarityOf(T), 1)} dB (CPP ${n(T.cpp50, 1)}, pitch-corrected)`;
     case 'spread': return `pitch range ${n(T.f0iqr, 1)} st (weak)`;
   }
 };
@@ -2728,14 +2593,13 @@ function updateReadout() {
   });
   document.querySelectorAll('#readout .chip').forEach(c => c.classList.toggle('on', isOn(c.dataset.d)));
   const note = $('provNote');
-  if (note) note.textContent = !T ? '' : T.voicedSec < CONFIG.SHORT_S ? `Provisional: ${T.voicedSec.toFixed(1)} s of voice (hatched bars need more; record 20–30 s).`
-    : `${T.voicedSec.toFixed(1)} s of voice.`;
+  if (note) note.textContent = !T ? '' : T.voicedSec < CONFIG.SHORT_S ? `Provisional: ${T.voicedSec.toFixed(1)} s of voice (hatched bars need more: read the whole passage, ≈ ${CONFIG.SHORT_S} s of voice).`
+    : `${T.voicedSec.toFixed(1)} s of voice${trustOf(T, 'spread') < 1 ? ' (Spread, a weak trait, stays hatched below ' + STABLE.spread + ' s)' : ''}.`;
   const tl = $('timeLbl'); if (tl) tl.textContent = v && !v.live ? `${v.feat.durSec.toFixed(1)} s · ${T ? T.voicedSec.toFixed(1) : '–'} s voice${T && T.voicedSec < CONFIG.SHORT_S ? ' · provisional' : ''}` : v ? 'recording…' : '–';
 }
 // ---- parameter controls (data-p) and segmented controls (data-seg)
 const SEGS = {
   organism: { get: () => P.organism, set: x => { P.organism = x; } },
-  form: { get: () => P.form, set: x => { P.form = x; } },
   marksUI: { get: () => !P.showMarks ? 'none' : P.marks === 'ipa' ? (P.wordMix > 0 ? 'ipawords' : 'ipa') : 'dots',
     set: x => { if (x === 'none') { P.showMarks = false; return; } P.showMarks = true; if (x === 'dots') P.marks = 'dots';
       else { P.marks = 'ipa'; P.wordMix = x === 'ipawords' ? P.wordAmt : 0; } } },
@@ -2781,10 +2645,10 @@ document.querySelectorAll('[data-seg]').forEach(s => s.querySelectorAll('button'
   if (b.disabled) return; SEGS[s.dataset.seg].set(b.dataset.v); syncControls(); saveSettings(); updateReadout(); redrawPoster(); scheduleCompare(); })));
 $('themeHueSw').addEventListener('input', e => { P.themeHue = Math.round(hexOk(e.target.value)[2]); P.hueMode = 'theme'; syncControls(); saveSettings(); updateReadout(); redrawPoster(); scheduleCompare(); });
 // Organism and Marks are locked while playing / recording, so a play cannot change the form mid-way
-function setLocked(on) { document.querySelectorAll('[data-seg=organism] button, [data-seg=marksUI] button, [data-seg=form] button').forEach(b => b.disabled = on); }
+function setLocked(on) { document.querySelectorAll('[data-seg=organism] button, [data-seg=marksUI] button').forEach(b => b.disabled = on); }
 
 // ---- settings: the whole voice-poster:settings object is read and written back MERGED — keys v15 doesn't know stay, so
-// v14 and older keep theirs. v15-only keys: organism, form, size, organic, front, centre, shadow, softness, rings, chTune,
+// v14 and older keep theirs. v15-only keys: organism, size, organic, front, centre, shadow, softness, rings, chTune,
 // wordAmt, voicePalette, hueMode, themeHue, outlineAuto, browserProc, showDrivers, drivers.
 const LAST_KEY = 'voice-poster:settings';
 const store = {
@@ -2808,7 +2672,6 @@ function loadSettings() {
     P.dust = 0; P.glow = Math.min(P.glow, 0.3); P.pulse = 0; P.liveSpec = false;   // v15: transient overlays off by default
   }
   if (!['voicebody', 'chladni'].includes(P.organism)) P.organism = 'voicebody';
-  if (!['cell', 'pillows', 'star'].includes(P.form)) P.form = DEFAULTS.form;
 }
 function saveSettings() {
   const last = store.get(LAST_KEY, null), base = last && typeof last === 'object' ? last : {};
@@ -2912,11 +2775,16 @@ function exportSheet() {
 // ---- Compare ▸ More ▸ Export traits (CSV): every saved voice — name, voiced seconds, raw traits and u values — for calibration
 function exportCSV() {
   const saved = state.voices.filter(v => v.id); if (!saved.length) { setStatus('No saved voices yet'); return; }
-  const cols = ['name', 'voiced_s', 'dur_s', 'f0_hz', 'f0_st', 'dF_hz', 'centBark', 'cpp_db', 'f0iqr_st', 'nucRate', 'alpha_db', ...DRIVERS.filter(d => d.grp !== 'moment').map(d => 'u_' + d.id)];
+  // raw values to re-fit CONFIG on a real cohort: TRAIT bounds (dF_hz, f0_st, bright_bark, clarity_db, f0iqr_st), CLARITY
+  // (cpp50_db on f0_st), HUE.sd (hue_s); plus the formants, the centroid and the v15 measures (cpp30_db, centBark) for comparison
+  const cols = ['name', 'voiced_s', 'dur_s', 'voiced_ratio', 'f0_hz', 'f0_st', 'f0iqr_st', 'dF_hz', 'F1_hz', 'F2_hz', 'F3_hz', 'F4_hz',
+    'cpp50_db', 'clarity_db', 'bright_bark', 'centroid_hz', 'centBark_v15', 'cpp30_db_v15', 'alpha_db', 'nucRate', 'hue_s', 'hue_deg',
+    ...DRIVERS.filter(d => d.grp !== 'moment').map(d => 'u_' + d.id)];
   const q = x => { const s = x == null ? '' : typeof x === 'number' ? (isFinite(x) ? +x.toFixed(4) : '') + '' : String(x); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [cols.join(',')];
   for (const v of saved) { const T = traitsOf(v), r = rawU(T);
-    lines.push([v.name, T.voicedSec, v.feat.durSec, T.f0st == null ? null : 100 * 2 ** (T.f0st / 12), T.f0st, T.dF, T.centBark, T.cpp, T.f0iqr, T.nucRate, T.alpha,
+    lines.push([v.name, T.voicedSec, v.feat.durSec, T.voicedSec / v.feat.durSec, T.f0st == null ? null : 100 * 2 ** (T.f0st / 12), T.f0st, T.f0iqr, T.dF,
+      T.F1m, T.F2m, T.F3m, T.F4m, T.cpp50, clarityOf(T), T.centFmtMean, T.centHz, T.centBark, T.cpp, T.alpha, T.nucRate, hueS(T), voiceHue(hueIndex(T)),
       ...DRIVERS.filter(d => d.grp !== 'moment').map(d => r[d.id])].map(q).join(',')); }
   download(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }), `voice-traits-${new Date().toISOString().slice(0, 10)}.csv`);
 }

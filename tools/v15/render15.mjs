@@ -3,7 +3,8 @@
 //   node tools/v15/render15.mjs job.json
 // job = { out: 'sheet.jpg' | null, vectors: 'vec.json' | null, cols, cellW = 220, scale = 1, full = false (renderFull:
 //         type, outline, colour), mono = true (ink-only grain, for the ID vectors), base: {P overrides for all cells},
-//         cells: [{ wav, label, params: {}, progress: [1] }] }
+//         config: {CONFIG overrides, one level deep, e.g. { SHAPE: { soft: [0.004, 0.1] } }} (dev experiments),
+//         cells: [{ wav, label, params: {}, config: {}, progress: [1] }] }
 // vectors: each render reduced to a 24 x 34 grey image (ink coverage), as research/voice-identity/tools/render.mjs,
 // plus the page's traits and timings per cell (traits, ms: analyse + traits, simMs).
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ const srv = await serveDocs(), b = await chromium.launch(), pg = await b.newPage
 const errs = []; pg.on('pageerror', e => errs.push(e.message));
 await pg.goto(srv.url + '/' + job.page);
 await pg.waitForFunction(() => typeof state !== 'undefined' && state.ready && typeof P5 !== 'undefined', null, { timeout: 90000 });
-await pg.evaluate(() => { window.__base = JSON.parse(JSON.stringify(DEFAULTS)); window.__cache = {}; });
+await pg.evaluate(() => { window.__base = JSON.parse(JSON.stringify(DEFAULTS)); window.__cache = {}; window.__cfg0 = JSON.parse(JSON.stringify(CONFIG)); });
 const results = [];
 for (const [ci, c] of job.cells.entries()) {
   const b64 = fs.readFileSync(c.wav).toString('base64');
@@ -27,6 +28,10 @@ for (const [ci, c] of job.cells.entries()) {
       ms = { decode: t1 - t0, analyse: t2 - t1, traits: t3 - t2, dur: F.durSec };
       await addVoice(buf, c.label || c.wav); __cache[c.wav] = state.voices[state.voices.length - 1]; }
     stop(true); state.current = state.voices.indexOf(__cache[c.wav]);
+    if (job.config || c.config || window.__cfgDirty) {      // restore CONFIG, then apply the job's and the cell's overrides
+      for (const k in __cfg0) if (__cfg0[k] && typeof __cfg0[k] === 'object' && !Array.isArray(__cfg0[k])) Object.assign(CONFIG[k], JSON.parse(JSON.stringify(__cfg0[k]))); else CONFIG[k] = JSON.parse(JSON.stringify(__cfg0[k]));
+      for (const o of [job.config, c.config]) for (const [k, v] of Object.entries(o || {})) if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(CONFIG[k], v); else CONFIG[k] = v;
+      window.__cfgDirty = !!(job.config || c.config); _simCache.clear(); }
     Object.assign(P, JSON.parse(JSON.stringify(__base)), job.mono ? { voicePalette: false, colorMode: 'mono', marks: 'dots', showMarks: true, tone: 'light', dust: 0 } : {}, job.base || {}, c.params || {});
     P.drivers = { ...allDrivers(), ...((job.base || {}).drivers || {}), ...((c.params || {}).drivers || {}) };
     const s0 = performance.now(); getDots(); const simMs = performance.now() - s0;

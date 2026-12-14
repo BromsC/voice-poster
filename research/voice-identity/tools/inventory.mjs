@@ -1,10 +1,10 @@
-// Lists every bound control (data-p) of docs/index.html from the live DOM: panel (fieldset legend), sub-panel
+// Lists every bound control (data-p) of docs/v14-stack.html from the live DOM: panel (fieldset legend), sub-panel
 // (nearest ancestor div with an id), label, type, range, default.   node inventory.mjs > inv.json
 import { loadPlaywright } from '../../../tools/shape/browser.mjs';
 const { chromium } = loadPlaywright();
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'index.html');
+const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'v14-stack.html');   // the v14 tool (index.html is v15)
 const b = await chromium.launch(), pg = await b.newPage();
 await pg.route(/^https?:/, r => r.abort());   // no network needed for the DOM
 await pg.goto('file://' + file, { waitUntil: 'domcontentloaded' });

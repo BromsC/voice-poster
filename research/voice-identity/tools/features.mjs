@@ -1,5 +1,5 @@
 // Candidate speaker traits, computed three ways (dev only):
-//  tool  - the current tool's analyse() (docs/index.html), extracted from the page source and run unchanged at 16 kHz
+//  tool  - the v14 tool's analyse() (docs/v14-stack.html; index.html is v15 since 6a9921a), extracted from the page source and run unchanged at 16 kHz
 //  dsp   - docs/shape/dsp.js analyseSignal() + fingerprint at 48 kHz (YIN, LPC formants, CPP, MFCC, spectral-flux onsets)
 //  extra - H1-H2, LTAS slope, loudness spread, pause ratio, nPVI, from the dsp frames + own FFT
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { CONFIG } from '../../../docs/shape/config.js';
 import { to16k } from './voices.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const html = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'docs', 'v14-stack.html'), 'utf8');
 const src = html.slice(html.indexOf('const SR = 16000'), html.indexOf('async function addVoice'));
 export const toolAnalyse = new Function('document', 'window', src + '\nreturn { analyse, hashStr };')({}, {});
 const { analyse, hashStr } = toolAnalyse;

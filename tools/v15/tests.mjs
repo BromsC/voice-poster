@@ -4,7 +4,9 @@
 //   final frame   after playback ends the canvas equals renderFull() (mean abs diff ≤ 1/255, < 0.5 % pixels > 8/255), 3 clips
 //   contrast      every letter on every box colour ≥ 4.5:1 (all synthetic voices × light / dark / custom paper × moments)
 //   compute       analyse + traits per 30 s clip < 1 s
-//   traits        the page's leanTraits() within 1 % of research/voice-identity/tools/lean.mjs on the same frames
+//   traits        the page's leanTraits() within 1 % of research/voice-identity/tools/lean.mjs on the same frames (incl. the
+//                 v15.1 measures cpp50, centFmtMean, centHz, F1m…F4m)
+//   no forms      Pillows / Star are gone: a stored form: 'star' is ignored and the poster equals the default (Cell)
 // WAVs (from research/voice-identity/tools/wavs.mjs) are never committed.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,11 +30,16 @@ const pngHash = (i, set = {}) => page.evaluate(({ i, set }) => { Object.assign(P
 const pick = s => wavs.find(f => f.startsWith(s));
 
 // ---- determinism
-const f1 = pick('mid-f_t1_-25_30s'), looks = [{}, { marks: 'ipa', wordMix: 0, voicePalette: false, colorMode: 'highlight' }, { organism: 'chladni' }, { form: 'pillows' }, { form: 'star' }];
+const f1 = pick('mid-f_t1_-25_30s'), looks = [{}, { marks: 'ipa', wordMix: 0, voicePalette: false, colorMode: 'highlight' }, { organism: 'chladni' }, { tone: 'dark', outline: true }];
 const i1 = await add(f1, 'a'), i2 = await add(f1, 'a'), h1 = [], h2 = [];
 for (const L of looks) { h1.push(await pngHash(i1, L)); h2.push(await pngHash(i2, L)); }
 await load(); const i3 = await add(f1, 'a'); const h3 = []; for (const L of looks) h3.push(await pngHash(i3, L));
 console.log(h1.map((h,k)=>[h===h2[k],h===h3[k]].join("/")).join(" ")); check(h1.every((h, k) => h === h2[k] && h === h3[k]), `determinism: same file twice + after reload → identical PNG (${looks.length} looks)`);
+
+// ---- one form: a v15 visitor's saved form: 'star' / 'pillows' no longer changes anything
+{ const base = await pngHash(i1, {}), st = await pngHash(i1, { form: 'star' }), pl = await pngHash(i1, { form: 'pillows' });
+  const left = await page.evaluate(() => ['simStar', 'simPillows', 'render3D'].filter(n => typeof window[n] === 'function').concat(document.querySelector('[data-seg=form]') ? ['Form control'] : []));
+  check(base === st && base === pl && !left.length, `one form: form 'star' / 'pillows' ignored, no Star / Pillows code or control left ${left.join(', ')}`); }
 
 // ---- drivers: each switch changes only its own property
 const props = await page.evaluate(async () => {
@@ -84,7 +91,7 @@ for (const f of wavs) {
     const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), buf = await actx().decodeAudioData(bin.buffer);
     const t0 = performance.now(), F = analyse(await toMono16k(buf)), T = leanTraits(F), ms = performance.now() - t0;
     const R = leanTraitsRef(F); let tw = 0, tk = '';
-    for (const k of ['f0st', 'f0iqr', 'dF', 'cpp', 'centBark', 'voicedSec', 'alpha', 'nucRate']) { const e = Math.abs(T[k] - R[k]) / Math.max(1e-9, Math.abs(R[k])); if (!(e <= tw)) { tw = e; tk = k; } }
+    for (const k of ['f0st', 'f0iqr', 'dF', 'cpp', 'centBark', 'voicedSec', 'alpha', 'nucRate', 'cpp50', 'centFmtMean', 'centHz', 'F1m', 'F2m', 'F3m', 'F4m']) { const e = Math.abs(T[k] - R[k]) / Math.max(1e-9, Math.abs(R[k])); if (!(e <= tw)) { tw = e; tk = k; } }
     const v = { feat: F, traits: T, uid: -1 }; let worst = 99, at = '';
     for (const tone of ['light', 'dark', 'custom']) for (const bg of tone === 'custom' ? ['#2a3fd6', '#ffd400', '#111111', '#ff5a1f'] : ['']) {
       Object.assign(P, { tone, bgColor: bg || P.bgColor }); _pal.clear(); const pal = paletteOf(v);

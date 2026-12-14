@@ -16,6 +16,22 @@ export const SPEAKERS = [
   { name: 'twin-b',   f0: 125, vtl: 1.00, tilt: 0.20, breath: 0.45, rate: 3.6, range: 1.2, pause: 1.0 },
 ];
 
+// v15.1 extended set (research/voice-identity/v15/neutral.md): the 8 above plus 6 so that voice quality varies
+// independently of sex, all rendered with the synth's breath model v2 (open quotient + tilt + pulsed aspiration).
+//   clear-m / breathy-m   same F0, tract and tilt, breath 0 vs 0.6 (men)
+//   clear-f / breathy-f   the same for women
+//   dark-f                a dark-tilt woman (tilt 0.65)       brightlo-m   a bright-tilt, low man (tilt 0)
+export const SPEAKERS_X = [...SPEAKERS, 
+  { name: 'clear-m',    f0: 110, vtl: 1.04, tilt: 0.25, breath: 0.00, rate: 4.2, range: 1.0, pause: 1.1 },
+  { name: 'breathy-m',  f0: 110, vtl: 1.04, tilt: 0.25, breath: 0.60, rate: 4.4, range: 1.3, pause: 0.9 },
+  { name: 'clear-f',    f0: 200, vtl: 0.86, tilt: 0.20, breath: 0.00, rate: 4.8, range: 1.1, pause: 1.0 },
+  { name: 'breathy-f',  f0: 200, vtl: 0.86, tilt: 0.20, breath: 0.60, rate: 4.5, range: 1.5, pause: 1.1 },
+  { name: 'dark-f',     f0: 235, vtl: 0.83, tilt: 0.65, breath: 0.10, rate: 4.4, range: 0.9, pause: 1.0 },
+  { name: 'brightlo-m', f0: 100, vtl: 1.06, tilt: 0.00, breath: 0.05, rate: 4.0, range: 1.1, pause: 1.2 },
+].map(s => ({ ...s, breathModel: 'v2' }));
+export const MEN = ['low-m', 'mid-m', 'bright-m', 'twin-b', 'clear-m', 'breathy-m', 'brightlo-m'];
+export const sexOf = name => (MEN.includes(name) ? 'm' : 'f');
+
 const gauss = r => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / Math.sqrt(0.5); };
 
 /** Per-take jitter: a real person is not identical across takes (F0 ±0.7 st, rate ±8 %, tilt, breath, range, VTL ±1.5 %). */
@@ -27,7 +43,7 @@ export function takeSpeaker(spk, take) {
 }
 
 /** One take (content drawn from `seed`), rendered at -25 dBFS with no noise floor. Variant of synth.take(). */
-export function take(spk, { seed = 1, dur = 30, lead = 0.6 } = {}) {
+export function take(spk, { seed = 1, dur = 30, lead = 0.6, info = null } = {}) {
   const r = mulberry32(seed), rate = spk.rate;
   const vw = Object.keys(VOWELS), onsets = ['p', 'b', 't', 'd', 'k', 'g', 's', 'ʃ', 'f', 'z', 'v', 'm', 'n', 'l'];
   const codas = ['n', 'm', 's', 't', 'k', 'l'], segs = [{ kind: 'sil', dur: lead }], starts = [];
@@ -54,6 +70,7 @@ export function take(spk, { seed = 1, dur = 30, lead = 0.6 } = {}) {
       }
       const vd = Math.max(0.06, sd * 0.78 - used);
       segs.push({ kind: 'vowel', dur: vd, F: VF, av: stress, accent }); used += vd;
+      if (info) (info.syl = info.syl || []).push(t + used - vd);   // syllable (vowel) onsets, s
       if (r() < 0.25) {
         const cd = CONS[codas[Math.floor(r() * codas.length)]];
         if (cd.kind === 'plos') { segs.push({ kind: 'closure', dur: 0.05, F: VF }, { kind: 'burst', dur: 0.01, an: 0.8 * stress, fc: cd.fc / spk.vtl, bw: cd.bw / spk.vtl, F: VF }); used += 0.06; }

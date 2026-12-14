@@ -3,6 +3,12 @@
 // spectral tilt -> aspiration (breathiness) -> 5 cascade formant resonators scaled by a vocal-tract-length factor ->
 // radiation; plus a parallel fricative noise branch, plosive closures + bursts, nasals, pauses and a noise floor.
 //   speaker = { f0, vtl, tilt, breath }   (VTL factor 1 = adult male average; formants scale with 1 / vtl)
+//   speaker.breathModel = 'v2' (opt-in, research/voice-identity): breath also changes the glottal source as in KLSYN88
+//     (Klatt & Klatt 1990): open quotient 0.5 → 0.82 (KLGLOTT88 flow, H1–H2 rises), extra tilt on the voicing
+//     (10 dB at 3 kHz × breath) and aspiration noise pulsed with the open phase, flat after radiation. `tilt` becomes a
+//     Klatt TL too (20 dB at 3 kHz × tilt; in v1 the one-pole `tilt` moves 3 kHz by at most ~2.6 dB, too little to make
+//     a voice dark or bright apart from its tract length).
+//     Without it (default 'v1') the output is unchanged: breath only adds white aspiration noise.
 //   take    = a phone sequence and rhythm drawn from a seed, rendered at a target level (dBFS RMS over voiced samples)
 // Seeded PRNG here is fine: the no-Math.random rule covers docs/shape/ only.
 
@@ -60,6 +66,14 @@ export function render(spk, segs, { seed = 1, level = -25, noiseDb = -80, f0Cont
   const [gA, gB, gC] = resCoef(0, 100);
   let coefs = null, ncoef = null, tiltY = 0, radX = 0, phase = 1, period = SR / spk.f0, si = 0;
   const tiltA = spk.tilt;     // one-pole low-pass coefficient (0 = flat, 0.6 = strong tilt)
+  // breath model v2: open quotient, extra voicing tilt (one-pole, `tl` dB down at 3 kHz), low-passed aspiration noise
+  const v2 = spk.breathModel === 'v2', br = spk.breath || 0, OQ = Math.min(0.9, 0.5 + 0.4 * br);
+  const tlDb = 20 * spk.tilt + 10 * br;           // v2: speaker tilt and breath as one Klatt TL (dB down at 3 kHz)
+  const tlB = (() => { const g = 10 ** (-tlDb / 20), c = Math.cos(2 * Math.PI * 3000 / SR); if (!v2 || tlDb <= 0) return 0;
+    // solve (1 − b)² = g² (1 + b² − 2 b c) for b in [0, 1)
+    const A = 1 - g * g, B = -2 + 2 * g * g * c, C = 1 - g * g; return (-B - Math.sqrt(B * B - 4 * A * C)) / (2 * A); })();
+  const nB = Math.exp(-2 * Math.PI * 600 / SR);   // aspiration noise: −6 dB/oct above 600 Hz, so flat after radiation
+  let tlY = 0, nLP = 0;
   for (let i = 0; i < n; i++) {
     while (si + 1 < segs.length && i >= bounds[si + 1]) si++;
     const s = segs[si];
@@ -84,12 +98,23 @@ export function render(spk, segs, { seed = 1, level = -25, noiseDb = -80, f0Cont
       src = 1 - phase; // fractional placement: split over two samples
       gl.pend = phase;
     } else if (gl.pend !== undefined) { src = gl.pend; gl.pend = undefined; }
-    let g = gA * src * av * 60 + gB * gl.y1 + gC * gl.y2; gl.y2 = gl.y1; gl.y1 = g;
-    tiltY = (1 - tiltA) * g + tiltA * tiltY;
-    let x = tiltY;
-    // aspiration: breathiness (gated to the open phase) + voiceless aspiration segments
-    const wn = 2 * r() - 1;
-    x += wn * (spk.breath * av * (phase < period * 0.5 ? 1 : 0.3) * 0.015 + ana * 0.05);
+    let x;
+    if (!v2) {
+      let g = gA * src * av * 60 + gB * gl.y1 + gC * gl.y2; gl.y2 = gl.y1; gl.y1 = g;
+      tiltY = (1 - tiltA) * g + tiltA * tiltY;
+      x = tiltY;
+      // aspiration: breathiness (gated to the open phase) + voiceless aspiration segments
+      const wn = 2 * r() - 1;
+      x += wn * (spk.breath * av * (phase < period * 0.5 ? 1 : 0.3) * 0.015 + ana * 0.05);
+    } else {
+      // KLGLOTT88 flow: U = τ²(1 − τ) over the open phase (τ = 0…1 over OQ · period), 0 when closed; peak 0.15 · av
+      const tau = phase / (OQ * period), U = tau < 1 ? 6.75 * tau * tau * (1 - tau) : 0;
+      tlY = (1 - tlB) * (0.15 * av * U) + tlB * tlY;
+      x = tlY;
+      const wn = 2 * r() - 1;
+      nLP = (1 - nB) * wn + nB * nLP;
+      x += nLP * br * av * (tau < 1 ? 1 : 0.25) * 0.065 * (spk.aspGain ?? 1) + wn * ana * 0.05;   // aspGain: 0 = harmonic part only (measurement)
+    }
     for (let j = 0; j < 5; j++) {
       const c = coefs[j], o = res[j], v = c[0] * x + c[1] * o.y1 + c[2] * o.y2;
       o.y2 = o.y1; o.y1 = v; x = v;

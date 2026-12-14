@@ -206,6 +206,10 @@ All trait bounds and the hue path must be re-set from real recordings (protocol 
 
 ## 10. Reproduce
 
+The tools measure the **v14 tool** (`docs/v14-stack.html`; `docs/index.html` is v15 since 6a9921a, so they no longer read
+it). `wavs.mjs` without `--set` writes this 8-speaker set (synth breath model v1, unchanged). The v15.1 extended set and
+its measurements: `v15/neutral.md`.
+
 ```bash
 cd research/voice-identity/tools
 node wavs.mjs /tmp/vp-wav                        # synthetic WAVs + index.json (scratch, never commit)
